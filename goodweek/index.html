@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Good Week</title>
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Good Week">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  :root {
+    --green: #5a9a74;
+    --blue: #4e7cb7;
+    --line: #000;
+    --lw: 1px;            /* line thickness (pink dot: drag left/right) */
+    --fs: 15px;           /* task font size (pink dot: drag up/down) */
+    --row: 56px;          /* row height when there's room; rows shrink to fit (font size doesn't change it) */
+    --day: calc((100vw - var(--lw) * 7) * 0.857 / 8.999);   /* width of one day column */
+    --cols: 3fr repeat(7, 0.857fr);   /* name = 1/3, days = 2/3 */
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #fff; color: #000; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-tap-highlight-color: transparent; }
+  body { display: flex; flex-direction: column; height: 100dvh;
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }   /* keep clear of the notch and home bar */
+
+  .grid-row { display: grid; grid-template-columns: var(--cols); column-gap: var(--lw); }
+
+  /* Day letters: no lines */
+  .head { flex: none; height: 34px; align-items: center; text-align: center; font-size: min(calc(var(--fs) * 0.87), 28px); color: #000; }
+
+  /* Task rows: the black row background shows through the gaps as the lines */
+  #rows { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  .row { flex: 0 1 var(--row); min-height: 0; background: var(--line); border-top: var(--lw) solid var(--line);
+    container-type: size; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .row:last-child { border-bottom: var(--lw) solid var(--line); }
+  .row > div { background: #fff; position: relative; min-height: 0; }
+
+  .name { display: flex; align-items: center; padding: 0 6px 0 10px; overflow: hidden; touch-action: none; cursor: pointer; }
+  .label { flex: 1; min-width: 0; font-size: min(var(--fs), 80cqh); line-height: 1.15;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; outline: none; }
+  .label[contenteditable="true"] { user-select: text; -webkit-user-select: text; cursor: text; }
+  .del { display: none; flex: none; border: 0; background: none; color: #c33; font-size: 20px; padding: 0 0 0 6px; cursor: pointer; }
+  .row.editing .del { display: block; }
+  .row.lifted { position: relative; z-index: 3; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  .row.lifted .name { background: #f2f2f2; }
+
+  /* Filled + upcoming cells paint one line-width past their edges, covering the lines around them */
+  .cell { cursor: pointer; }
+  .cell.done::after, .cell.future::after { content: ""; position: absolute; inset: calc(var(--lw) * -1); z-index: 1; }
+  .cell.done::after { background: var(--green); }
+  .cell.future { cursor: default; }
+  .cell.future::after { background: var(--blue); }
+
+  /* Add row */
+  .add { flex: none; }
+  #new-task { width: 100%; height: 44px; border: 0; padding: 0 10px; font: inherit; font-size: min(var(--fs), 32px);
+    outline: none; background: transparent; }
+  #new-task::placeholder { color: #aaa; }
+
+  /* Pink tuning dot */
+  #dot { position: fixed; right: 0; bottom: env(safe-area-inset-bottom); width: var(--day); height: var(--day); border-radius: 50%;
+    background: #ea9cbb; z-index: 10; touch-action: none; cursor: grab; }
+  #dot:active { cursor: grabbing; }
+</style>
+</head>
+<body>
+  <div class="grid-row head" id="head"></div>
+  <div id="rows"></div>
+  <div class="add"><input id="new-task" placeholder="+ Add a task" maxlength="80" enterkeyhint="done" autocomplete="off"></div>
+  <div id="dot" aria-label="Drag left/right for line thickness, up/down for text size"></div>
+
+<script>
+(() => {
+  const KEY = 'goodweek-v1';
+  const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const HOLD_MS = 350;
+
+  // ---- dates ----
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  function mondayOf(d) {
+    const m = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    m.setDate(m.getDate() - ((m.getDay() + 6) % 7));
+    return m;
+  }
+  const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  let today, week;   // today's iso date, and this week's 7 iso dates
+  function setToday() {
+    today = iso(new Date());
+    const mon = mondayOf(new Date());
+    week = LETTERS.map((_, i) => iso(addDays(mon, i)));
+  }
+  setToday();
+
+  // ---- state ----  done: { 'YYYY-MM-DD': [taskId, ...] }, only this week is kept
+  let state = load();
+  function load() {
+    let s;
+    try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+    if (!s || !Array.isArray(s.tasks) || !s.done) s = { tasks: [], done: {} };
+    return s;
+  }
+  function prune() { for (const d of Object.keys(state.done)) if (!week.includes(d)) delete state.done[d]; }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  const uid = () => Math.random().toString(36).slice(2, 10);
+  const isDone = (date, id) => (state.done[date] || []).includes(id);
+  function setDone(date, id, on) {
+    const list = state.done[date] || [];
+    const i = list.indexOf(id);
+    if (on && i < 0) list.push(id);
+    if (!on && i >= 0) list.splice(i, 1);
+    if (list.length) state.done[date] = list; else delete state.done[date];
+  }
+  prune(); save();
+
+  // ---- render ----
+  const head = document.getElementById('head');
+  const rows = document.getElementById('rows');
+  function render() {
+    head.innerHTML = '<div></div>' + week.map((d, i) =>
+      `<div>${LETTERS[i]}</div>`).join('');
+    rows.innerHTML = '';
+    for (const task of state.tasks) {
+      const row = document.createElement('div');
+      row.className = 'row grid-row';
+      row.dataset.id = task.id;
+      row.innerHTML = `<div class="name"><span class="label"></span><button class="del" aria-label="Delete task">×</button></div>` +
+        week.map(d => {
+          const cls = ['cell'];
+          if (d > today) cls.push('future');
+          else if (isDone(d, task.id)) cls.push('done');
+          return `<div class="${cls.join(' ')}" data-date="${d}"></div>`;
+        }).join('');
+      row.querySelector('.label').textContent = task.name;
+      rows.appendChild(row);
+    }
+  }
+
+
+  // ---- toggle cells ----
+  rows.addEventListener('click', e => {
+    const cell = e.target.closest('.cell');
+    if (!cell || cell.classList.contains('future')) return;
+    const row = cell.closest('.row');
+    const id = row.dataset.id, date = cell.dataset.date;
+    const on = !isDone(date, id);
+    setDone(date, id, on);
+    save();
+    cell.classList.toggle('done', on);
+    if (on && navigator.vibrate) navigator.vibrate(8);
+  });
+
+  // ---- add ----
+  const input = document.getElementById('new-task');
+  input.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    const name = input.value.trim();
+    if (!name) return;
+    state.tasks.push({ id: uid(), name });
+    save();
+    input.value = '';
+    render();
+  });
+
+  // ---- rename / delete ----
+  function startEdit(row) {
+    const label = row.querySelector('.label');
+    if (label.isContentEditable) return;
+    row.classList.add('editing');
+    label.contentEditable = 'true';
+    label.focus();
+    const r = document.createRange(); r.selectNodeContents(label);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  }
+  function deleteTask(id) {
+    state.tasks = state.tasks.filter(t => t.id !== id);
+    for (const d of Object.keys(state.done)) {
+      state.done[d] = state.done[d].filter(x => x !== id);
+      if (!state.done[d].length) delete state.done[d];
+    }
+    save();
+    render();
+  }
+  rows.addEventListener('keydown', e => {
+    const label = e.target.closest('.label');
+    if (!label) return;
+    if (e.key === 'Enter') { e.preventDefault(); label.blur(); }
+    if (e.key === 'Escape') { label.dataset.cancel = '1'; label.blur(); }
+  });
+  rows.addEventListener('focusout', e => {
+    const label = e.target.closest('.label');
+    if (!label) return;
+    const row = label.closest('.row');
+    const task = state.tasks.find(t => t.id === row.dataset.id);
+    if (!task) return;
+    const name = label.textContent.trim();
+    if (label.dataset.cancel !== '1') {
+      if (!name) return deleteTask(task.id);
+      task.name = name;
+      save();
+    }
+    delete label.dataset.cancel;
+    label.contentEditable = 'false';
+    label.textContent = task.name;
+    label.scrollLeft = 0;
+    row.classList.remove('editing');
+  });
+
+  // ---- tap name = rename, hold name = drag to reorder ----
+  let press = null;
+  rows.addEventListener('pointerdown', e => {
+    if (e.target.closest('.del')) {   // act before the label's blur re-renders
+      e.preventDefault();
+      deleteTask(e.target.closest('.row').dataset.id);
+      return;
+    }
+    const name = e.target.closest('.name');
+    if (!name || e.target.isContentEditable) return;
+    e.preventDefault();
+    const row = name.closest('.row');
+    try { name.setPointerCapture(e.pointerId); } catch (err) {}
+    press = { row, x: e.clientX, y: e.clientY, lifted: false,
+      timer: setTimeout(() => {
+        press.lifted = true;
+        row.classList.add('lifted');
+        if (navigator.vibrate) navigator.vibrate(15);
+      }, HOLD_MS) };
+  });
+  rows.addEventListener('pointermove', e => {
+    if (!press) return;
+    if (!press.lifted) {
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) { clearTimeout(press.timer); press.cancelled = true; }
+      return;
+    }
+    const row = press.row;
+    for (let guard = 0; guard < 200; guard++) {   // keep swapping until the row sits under the finger
+      const prev = row.previousElementSibling, next = row.nextElementSibling;
+      if (prev) {
+        const r = prev.getBoundingClientRect();
+        if (e.clientY < r.top + r.height / 2) { rows.insertBefore(row, prev); continue; }
+      }
+      if (next) {
+        const r = next.getBoundingClientRect();
+        if (e.clientY > r.top + r.height / 2) { rows.insertBefore(next, row); continue; }
+      }
+      break;
+    }
+  });
+  function endPress(e) {
+    if (!press) return;
+    clearTimeout(press.timer);
+    const p = press; press = null;
+    if (p.lifted) {
+      p.row.classList.remove('lifted');
+      const order = [...rows.children].map(r => r.dataset.id);
+      state.tasks.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      save();
+    } else if (!p.cancelled && e.type === 'pointerup') {
+      if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
+      startEdit(p.row);
+    }
+  }
+  rows.addEventListener('pointerup', endPress);
+  rows.addEventListener('pointercancel', endPress);
+  rows.addEventListener('contextmenu', e => { if (e.target.closest('.name')) e.preventDefault(); });
+
+  // ---- roll over to a new day / week while open ----
+  function tick() {
+    if (iso(new Date()) === today) return;
+    if (document.activeElement && document.activeElement.isContentEditable) return;
+    setToday(); prune(); save(); render();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tick(); });
+  setInterval(tick, 60000);
+
+  // ---- pink dot: drag left/right = line thickness, up/down = font size ----
+  const LOOK_KEY = 'goodweek-look';
+  let look = { lw: 1, fs: 15 };
+  try { Object.assign(look, JSON.parse(localStorage.getItem(LOOK_KEY)) || {}); } catch (e) {}
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  function applyLook() {
+    document.documentElement.style.setProperty('--lw', look.lw + 'px');
+    document.documentElement.style.setProperty('--fs', look.fs + 'px');
+  }
+  applyLook();
+  const dot = document.getElementById('dot');
+  let tune = null;
+  dot.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    try { dot.setPointerCapture(e.pointerId); } catch (err) {}
+    tune = { x: e.clientX, y: e.clientY, lw: look.lw, fs: look.fs };
+  });
+  dot.addEventListener('pointermove', e => {
+    if (!tune) return;
+    const dx = e.clientX - tune.x, dy = e.clientY - tune.y;
+    look.lw = Math.round(clamp(tune.lw - dx / 25, 0, 12) * 4) / 4;   // right = thinner, left = thicker
+    look.fs = Math.round(clamp(tune.fs - dy / 8, 8, 40));            // up = bigger, down = smaller
+    applyLook();
+  });
+  const endTune = () => {
+    if (!tune) return;
+    tune = null;
+    try { localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch (e) {}
+  };
+  dot.addEventListener('pointerup', endTune);
+  dot.addEventListener('pointercancel', endTune);
+
+  render();
+})();
+</script>
+</body>
+</html>
