@@ -271,31 +271,24 @@ function start(saved){
 /* ---------- scene ---------- */
 const CUBE=cubeShape();
 const view=$('view'), dial=$('dial'), dctx=dial.getContext('2d');
-/* wide, soft shadow edges: 20 samples on a disc, turned per pixel so no bands show */
-THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/#if defined\( SHADOWMAP_TYPE_PCF \)[\s\S]*?#elif defined\( SHADOWMAP_TYPE_PCF_SOFT \)/,`#if defined( SHADOWMAP_TYPE_PCF )
-  float spinA=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-  vec2 armD=vec2(cos(spinA),sin(spinA)), wide=shadowRadius/shadowMapSize; shadow=0.;
-  for(int i=0;i<20;i++){ float q=sqrt((float(i)+.5)/20.); shadow+=texture2DCompare(shadowMap,shadowCoord.xy+armD*wide*q,shadowCoord.z-q*wide.x*.9); armD=mat2(-.737369,.675490,-.675490,-.737369)*armD; }
-  shadow/=20.;
-#elif defined( SHADOWMAP_TYPE_PCF_SOFT )`);
 const gl = new THREE.WebGLRenderer({canvas:view,antialias:true,alpha:true});
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35,1,.05,200);
 const orbit = {t:V(0,1.45,0), r:11, th:.72, ph:1.2};
 const FLIP = new THREE.Matrix4().makeScale(-1,1,1);
 
-/* Rough stone: light rolls off slowly from the lit side into the shade, with plenty of halftone between. */
+/* Rough stone: halfway between a clear two-tone edge and a slow roll-off, so there are halftones but the shade still reads as a shape. Cast shadows stay crisp. */
 function ramp(){
-  const n=256, d=new Uint8Array(n*4);
-  for(let i=0;i<n;i++){ const c=clamp((i/(n-1)*2-1-.02)/.98,0,1), v=Math.pow(c,1.15)*255; d.set([v,v,v,255],i*4); }
+  const n=256, d=new Uint8Array(n*4), ease=t=>t*t*(3-2*t);
+  for(let i=0;i<n;i++){ const c=i/(n-1)*2-1, hard=ease(clamp((c-.12)/.2,0,1))*(.74+.26*clamp((c-.2)/.8,0,1)), soft=Math.pow(clamp((c-.06)/.94,0,1),1.15), v=(hard+soft)/2*255; d.set([v,v,v,255],i*4); }
   const t=new THREE.DataTexture(d,n,1,THREE.RGBAFormat); t.minFilter=t.magFilter=THREE.LinearFilter; t.needsUpdate=true; return t;
 }
 const off1 = {polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}, tones = ramp();
 const clay = new THREE.MeshToonMaterial({gradientMap:tones,...off1});
 const faded = new THREE.MeshToonMaterial({gradientMap:tones,color:0x737373,...off1});
 const xrayMat = new THREE.MeshToonMaterial({gradientMap:tones,transparent:true,opacity:.65,depthTest:false,depthWrite:false});
-const sun = new THREE.DirectionalLight(new THREE.Color(.4,.4,.4)), fill = new THREE.HemisphereLight(new THREE.Color(.33,.285,.257),new THREE.Color(.2,.166,.147));
+const sun = new THREE.DirectionalLight(new THREE.Color(.338,.34,.344)), fill = new THREE.HemisphereLight(new THREE.Color(.345,.298,.268),new THREE.Color(.225,.187,.165));
 gl.shadowMap.enabled=true; gl.shadowMap.type=THREE.PCFShadowMap;
-sun.castShadow=true; sun.shadow.mapSize.set(1024,1024); sun.shadow.radius=17; sun.shadow.bias=-.001; sun.shadow.normalBias=.02;
+sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.radius=1.5; sun.shadow.bias=-.0006; sun.shadow.normalBias=.02;
 scene.add(sun,sun.target,fill);
 const shown = () => parts.filter(p=>p.mesh.visible).flatMap(p=>p.twin.visible?[p.mesh,p.twin]:[p.mesh]);
 function shine(){                                // the sun rides with the view: always top left, about two thirds from the front
