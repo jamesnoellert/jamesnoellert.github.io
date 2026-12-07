@@ -12,9 +12,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600&display=swap">
 <style>
 /* VOICE a toy that is also a real tool
-   IDEA a grey metal maquette in a dark studio, worked with one dial under your thumb
+   IDEA a rough stone maquette in a dark studio, worked with one dial under your thumb
    PICTURE the model itself, top two thirds of the screen
-   COLOUR black, near-black greys, steel; yellow for whatever is selected; red/green/blue only for axes
+   COLOUR black, near-black greys, warm grey stone; yellow for whatever is selected; red/green/blue only for axes
    TYPE Lexend
    LAYOUT mode switch on top, tools bottom left, dial bottom right */
 :root{color-scheme:dark;--deep:#161616;--key:#262626;--ink:#f2f2f2;--soft:#9c9c9c;--hot:#ffd23f;--hotink:#2b2200;--dial:min(57vw,224px)}
@@ -181,20 +181,29 @@ const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35,1,.05,200)
 const orbit = {t:V(0,1.45,0), r:11, th:.72, ph:1.2};
 const FLIP = new THREE.Matrix4().makeScale(-1,1,1);
 
-function matcap(){
-  const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d');
-  const fill=(x,y,r0,r1,stops,op)=>{ g.globalCompositeOperation=op||'source-over'; const q=g.createRadialGradient(x,y,r0,x,y,r1); stops.forEach(([o,k])=>q.addColorStop(o,k)); g.fillStyle=q; g.fillRect(0,0,256,256); };
-  fill(92,72,4,225,[[0,'#ffffff'],[.13,'#e2e4e7'],[.27,'#a3a6ab'],[.42,'#63666b'],[.6,'#323338'],[.8,'#1d1e21'],[1,'#17181a']]);
-  fill(186,206,0,92,[[0,'rgba(190,197,206,.8)'],[.5,'rgba(120,125,132,.3)'],[1,'rgba(90,92,96,0)']],'lighten');   // bounce light, for the metal feel
-  fill(86,58,0,40,[[0,'rgba(255,255,255,.75)'],[1,'rgba(255,255,255,0)']]);
-  fill(128,128,104,130,[[0,'rgba(150,154,160,0)'],[1,'rgba(150,154,160,.6)']],'lighten');                          // rim, so edges hold against black
-  return new THREE.CanvasTexture(c);
+/* Rough stone, two tones: a lit side and a shaded side with a clear edge between them. Cast shadows land on the same shaded tone. */
+function ramp(){
+  const n=256, d=new Uint8Array(n*4), ease=t=>t*t*(3-2*t);
+  for(let i=0;i<n;i++){ const c=i/(n-1)*2-1, v=ease(clamp((c-.12)/.2,0,1))*(.74+.26*clamp((c-.2)/.8,0,1)); d.set([v*255,v*255,v*255,255],i*4); }  // light starts a little past the edge, which hides the facets there
+  const t=new THREE.DataTexture(d,n,1,THREE.RGBAFormat); t.minFilter=t.magFilter=THREE.LinearFilter; t.needsUpdate=true; return t;
 }
-const cap = matcap();
-const off1 = {polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1};
-const clay = new THREE.MeshMatcapMaterial({matcap:cap,...off1});
-const faded = new THREE.MeshMatcapMaterial({matcap:cap,color:0x737373,...off1});
-const xrayMat = new THREE.MeshMatcapMaterial({matcap:cap,transparent:true,opacity:.45,depthTest:false,depthWrite:false});
+const off1 = {polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}, tones = ramp();
+const clay = new THREE.MeshToonMaterial({gradientMap:tones,...off1});
+const faded = new THREE.MeshToonMaterial({gradientMap:tones,color:0x737373,...off1});
+const xrayMat = new THREE.MeshToonMaterial({gradientMap:tones,transparent:true,opacity:.45,depthTest:false,depthWrite:false});
+const sun = new THREE.DirectionalLight(new THREE.Color(.275,.28,.288)), fill = new THREE.HemisphereLight(new THREE.Color(.36,.31,.28),new THREE.Color(.25,.208,.183));
+gl.shadowMap.enabled=true; gl.shadowMap.type=THREE.PCFShadowMap;
+sun.castShadow=true; sun.shadow.mapSize.set(2048,2048); sun.shadow.radius=1.5; sun.shadow.bias=-.0006; sun.shadow.normalBias=.02;
+scene.add(sun,sun.target,fill);
+function shine(){                                // the sun rides with the view: always top left, about two thirds from the front
+  const box=new THREE.Box3(), b=new THREE.Sphere();
+  for(const p of parts) for(const o of p.pair?[p.mesh,p.twin]:[p.mesh]){ b.copy(p.geo.boundingSphere).applyMatrix4(o.matrix); box.expandByPoint(b.center.clone().addScalar(b.radius)); box.expandByPoint(b.center.clone().addScalar(-b.radius)); }
+  if(box.isEmpty()) box.set(V(-1,-1,-1),V(1,1,1));
+  box.getBoundingSphere(b); const R=b.radius, k=sun.shadow.camera;
+  sun.target.position.copy(b.center); sun.position.copy(V(-.66,.6,.62).normalize().applyQuaternion(cam.quaternion)).multiplyScalar(R*2).add(b.center);
+  k.left=k.bottom=-R; k.right=k.top=R; k.near=R*.9; k.far=R*3.1; k.updateProjectionMatrix();
+  fill.position.set(0,1,.3).applyQuaternion(cam.quaternion);
+}
 const uni = {res:{value:new THREE.Vector2(1,1)}, dpr:{value:1}};
 const hullMat = (hex) => new THREE.ShaderMaterial({side:THREE.BackSide,uniforms:{...uni,col:{value:new THREE.Color(hex)}},
   vertexShader:`uniform vec2 res;void main(){vec4 c=projectionMatrix*modelViewMatrix*vec4(position,1.);vec2 n=(normalMatrix*normal).xy;float l=length(n);if(l>1e-5)c.xy+=n/l*6./res*c.w;gl_Position=c;}`,
@@ -229,6 +238,7 @@ function makePart(d){
   p.hull=new THREE.Mesh(p.hgeo,hullHot); p.hull2=new THREE.Mesh(p.hgeo,hullTwin);
   p.lines=new THREE.LineSegments(p.lgeo,wire); p.dots=new THREE.Points(p.dgeo,dots); p.dotsX=new THREE.Points(p.dgeo,dotsX);
   p.ghost=new THREE.Mesh(p.geo,xrayMat); p.ghost.renderOrder=4;
+  [p.mesh,p.twin].forEach(o=>o.castShadow=o.receiveShadow=true);
   p.mesh.userData={p}; p.twin.userData={p,twin:true};
   p.all=[p.ghost,p.mesh,p.twin,p.hull,p.hull2,p.lines,p.dots,p.dotsX];
   p.dotsX.renderOrder=2; p.lines.renderOrder=1; p.dots.renderOrder=3;
@@ -707,7 +717,7 @@ if(!first){ only(parts[2]); dress(); }
 if(window.claude&&window.claude.hot&&window.claude.hot.snapshot) window.claude.hot.snapshot(()=>({model:past[at]}));
 ui(); size(); frame(true); $('fail').remove();
 if(document.fonts) document.fonts.ready.then(wake);
-(function tick(t){ requestAnimationFrame(tick); edgePush(t||0); if(dirty){ dirty=false; gl.render(scene,cam); drawDial(); } })();
+(function tick(t){ requestAnimationFrame(tick); edgePush(t||0); if(dirty){ dirty=false; shine(); gl.render(scene,cam); drawDial(); } })();
 }
 
 const boot = d => { try{ start(d||{}); }catch(e){ console.error(e); const f=$('fail'); if(f) f.textContent='This needs 3D graphics (WebGL), which this browser could not start. Try reloading, or another browser.'; } };
