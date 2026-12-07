@@ -36,6 +36,7 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 #dock{position:fixed;left:0;right:0;bottom:0;margin:auto;max-width:440px;padding:0 12px max(12px,env(safe-area-inset-bottom));pointer-events:none}
 #deck{position:relative;display:flex;justify-content:space-between;align-items:center;height:var(--dial);margin-bottom:8px}
 #dial{position:absolute;left:50%;top:0;margin-left:calc(var(--dial)/-2);width:var(--dial);height:var(--dial);display:block}
+#axes{position:absolute;right:0;bottom:0;pointer-events:auto}
 .end{display:grid;gap:5px;pointer-events:auto;text-align:center;font-size:13px;position:relative}
 .end button{width:46px;height:46px}
 .row{display:flex;gap:8px;height:50px;justify-content:center}
@@ -67,6 +68,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 <div id="dock">
   <div id="deck">
     <canvas id="dial" aria-hidden="true"></canvas>
+    <button class="sq" id="axes"><svg viewBox="0 0 24 24"><path id="axPic"/></svg></button>
     <div class="end" id="endHi" data-end="1" role="group" aria-label="Top end"><span>Top</span></div>
     <div class="end" id="endLo" data-end="0" role="group" aria-label="Bottom end"><span>Bottom</span></div>
   </div>
@@ -305,18 +307,22 @@ const hullMat = (hex) => new THREE.ShaderMaterial({side:THREE.BackSide,uniforms:
   vertexShader:`uniform vec2 res;void main(){vec4 c=projectionMatrix*modelViewMatrix*vec4(position,1.);vec2 n=(normalMatrix*normal).xy;float l=length(n);if(l>1e-5)c.xy+=n/l*6./res*c.w;gl_Position=c;}`,
   fragmentShader:`uniform vec3 col;void main(){gl_FragColor=vec4(col,1.);}`});
 const hullHot = hullMat('#ffd23f'), hullTwin = hullMat('#b99c45');
-/* selected points are white dots; they mark the stencil so the soft shape never tints them */
+/* selected points are white dots; they mark the stencil so the soft outline never crosses them */
 const dots = new THREE.ShaderMaterial({transparent:true,depthWrite:false,stencilWrite:true,stencilRef:1,stencilZPass:THREE.ReplaceStencilOp,uniforms:uni,
   vertexShader:`attribute float w;varying float vw;uniform float dpr;void main(){vw=w;vec4 e=modelViewMatrix*vec4(position,1.);e.xyz*=.99;gl_Position=w>.5?projectionMatrix*e:vec4(2.,2.,2.,1.);gl_PointSize=13.*dpr;}`,
   fragmentShader:`varying float vw;void main(){float d=length(gl_PointCoord-.5);if(d>.5||vw<.5)discard;gl_FragColor=vec4(d>.38?vec3(.05):vec3(1.),1.);}`});
 const wire = new THREE.ShaderMaterial({transparent:true,depthWrite:false,
   vertexShader:`void main(){vec4 e=modelViewMatrix*vec4(position,1.);e.xyz*=.998;gl_Position=projectionMatrix*e;}`,
   fragmentShader:`void main(){gl_FragColor=vec4(0.,0.,0.,.8);}`});
-/* the reach of soft editing: one see-through shape made of a ball per selected point. First pass finds its nearest surface, second paints that once. */
-const reachMat = paint => new THREE.ShaderMaterial({transparent:true,colorWrite:paint,depthWrite:!paint,stencilWrite:paint,stencilRef:1,stencilFunc:paint?THREE.NotEqualStencilFunc:THREE.AlwaysStencilFunc,
-  vertexShader:`varying vec3 n,v;void main(){vec4 e=modelViewMatrix*instanceMatrix*vec4(position,1.);n=normalMatrix*normalize(position);v=-e.xyz;gl_Position=projectionMatrix*e;}`,
-  fragmentShader:`varying vec3 n,v;void main(){float f=1.-abs(dot(normalize(n),normalize(v)));gl_FragColor=vec4(1.,.82,.25,.2+.4*f*f*f);}`});
-const ball=new THREE.IcosahedronGeometry(1,5), reach=[false,true].map((paint,i)=>{ const o=new THREE.InstancedMesh(ball,reachMat(paint),420); o.frustumCulled=false; o.renderOrder=5+i; o.visible=false; scene.add(o); return o; });
+/* the reach of soft editing: one outline. Each selected point has a ball, drawn as the disc you would see. First pass masks all of them, second draws them a hair larger, so only the outside edge of the lot is left. */
+const reachMat = edge => new THREE.ShaderMaterial({transparent:true,colorWrite:edge,depthWrite:false,depthTest:false,side:THREE.DoubleSide,stencilWrite:true,stencilRef:1,
+  stencilFunc:edge?THREE.NotEqualStencilFunc:THREE.AlwaysStencilFunc,stencilZPass:THREE.ReplaceStencilOp,uniforms:{...uni,px:{value:edge?2:0}},
+  vertexShader:`uniform vec2 res;uniform float px;void main(){vec3 c=(modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;float r=length(instanceMatrix[0].xyz),d=length(c);
+    if(d<=r*1.02){gl_Position=vec4(2.,2.,2.,1.);return;}
+    vec3 f=-c/d,u=normalize(cross(vec3(0.,1.,0.),f)),v=cross(f,u),o=c+f*r*r/d;vec4 m=projectionMatrix*vec4(o,1.),p=projectionMatrix*vec4(o+(u*position.x+v*position.y)*r*sqrt(1.-r*r/(d*d)),1.);
+    vec2 q=(p.xy/p.w-m.xy/m.w)*res;float l=length(q);if(l>1e-4)p.xy+=q/l*px*2./res*p.w;gl_Position=p;}`,
+  fragmentShader:`void main(){gl_FragColor=vec4(1.,.824,.247,1.);}`});
+const round1=new THREE.CircleGeometry(1,96), reach=[false,true].map((edge,i)=>{ const o=new THREE.InstancedMesh(round1,reachMat(edge),420); o.frustumCulled=false; o.renderOrder=5+i; o.visible=false; scene.add(o); return o; });
 reach[1].instanceMatrix=reach[0].instanceMatrix;
 
 /* ---------- parts ---------- */
@@ -440,7 +446,13 @@ function pivot(){
   return c;
 }
 
-/* ---------- transforms: move and turn use world axes; scale always uses the part's own axes, so nothing skews ---------- */
+/* ---------- transforms: every handle follows the same axes, either the part's own (local) or the world's (global) ---------- */
+let world3=false;
+const isGlobal = () => world3&&mode!=='add';
+const axesNow = () => isGlobal()?AXES:ownAxes();
+function canScale(){                             // stretching a tilted part along world axes would skew it, so then there is nothing to grab. Points can go any way.
+  return !active||!isGlobal()||mode==='edit'||ownAxes().every(o=>AXES.some(w=>Math.abs(o.dot(w))>.9999));
+}
 function ownAxes(){
   const p=active; if(!p) return AXES;
   const a=[V(),V(),V()]; p.m.extractBasis(...a); a.forEach(v=>v.normalize());
@@ -464,7 +476,9 @@ function apply(g,op){
       p.m.copy(g.m).scale(V(...op.s));
       if(p.type==='cyl'&&(op.s[0]!==op.s[1]||op.s[1]!==op.s[2])) band(p,g.t,g.off); else reshape(p);
     } else {
-      if(op.kind==='move'&&!p.pair&&Math.abs(op.vec.x)>1e-6&&Math.abs(g.c.x+op.vec.x)<.06) op.vec.x=-g.c.x;   // centre magnet
+      if(op.kind==='move'&&!p.pair&&Math.abs(op.vec.x)>1e-6&&Math.abs(g.c.x+op.vec.x)<.06){   // centre magnet; along an axis it must not slide off that axis
+        if(Math.abs(op.vec.x)>.3*op.vec.length()) op.vec.multiplyScalar(-g.c.x/op.vec.x);
+      }
       p.m.multiplyMatrices(opMatrix(op,g.c),g.m);
     }
     return place(p);
@@ -473,7 +487,8 @@ function apply(g,op){
   for(let i=0;i<p.t.n;i++){
     const w=p.w[i]; if(!w) continue;
     const x=pos[i*3], y=pos[i*3+1], z=pos[i*3+2];
-    if(sc) v.set(o.x+(x-o.x)*lerp(1,sc[0],w),o.y+(y-o.y)*lerp(1,sc[1],w),o.z+(z-o.z)*lerp(1,sc[2],w));
+    if(op.along){ v.set(x,y,z).applyMatrix4(m); v.addScaledVector(op.along,(v.clone().sub(g.c).dot(op.along))*(op.amt-1)*w).applyMatrix4(inv); }
+    else if(sc) v.set(o.x+(x-o.x)*lerp(1,sc[0],w),o.y+(y-o.y)*lerp(1,sc[1],w),o.z+(z-o.z)*lerp(1,sc[2],w));
     else v.set(x,y,z).applyMatrix4(m).applyMatrix4(w===1?full:opMatrix(op,g.c,w)).applyMatrix4(inv);
     let dx=v.x-x; const dy=v.y-y, dz=v.z-z;
     if(p.esym&&p.t.side[i]===0) dx=0;
@@ -486,6 +501,7 @@ function apply(g,op){
 
 /* ---------- history, autosave, files ---------- */
 let past=[], at=-1, title='Untitled';
+try{ world3=localStorage.getItem(KEY+'-axes')==='global'; }catch(e){}
 const r4 = x => Math.round(x*1e4)/1e4;
 const pure = p => ({id:p.id,type:p.type,k:p.k,ends:p.type==='cyl'?[p.t.lo,p.t.hi]:undefined,H:p.t.H,pair:p.pair,esym:p.esym,m:p.m.toArray().map(x=>Math.round(x*1e6)/1e6),off:p.off.some(x=>Math.abs(x)>1e-5)?[...p.off].map(r4):undefined});
 const dump = () => JSON.stringify(parts.map(pure));
@@ -704,104 +720,97 @@ view.addEventListener('wheel',e=>{ e.preventDefault(); zoom(Math.exp(clamp(e.del
 document.addEventListener('contextmenu',e=>{ if(e.target.id!=='name') e.preventDefault(); });
 document.addEventListener('gesturestart',e=>e.preventDefault());
 
-/* ---------- the dial: drawn straight over the model, no disc behind it ---------- */
-const HUE=['#ff6468','#86dd62','#58b2ff'], NAME='XYZ';
+/* ---------- the dial: a gyroscope. Arrows inside move, rings turn, balls on the rings scale, the centre dot scales everything. Nothing selected, no dial ---------- */
+const HUE=['255,100,104','134,221,98','88,178,255'];
 let hold=null;
-const FAR=.71, RING=.53, NEAR=.35, FLAT=.24;      // arrows outside the rings; scale levers and two-axis tiles inside
+const RING=.9, TIP=.5, ON=.03;                    // distances from the centre. An axis only goes away when you look exactly along it
+const NEAR=-.06, BACK=-.42, fade=z=>lerp(.5,1,clamp((z-BACK)/(NEAR-BACK),0,1));   // solid in front, easing to half there behind
 function dialGeo(){
-  const g=dial.clientWidth, c=g/2, inv=cam.quaternion.clone().invert(), own=hold&&hold.own||ownAxes();
-  const at=(v,k)=>({x:c+v.x*c*k,y:c-v.y*c*k}), seen=w=>w.clone().applyQuaternion(inv);
-  const ax=AXES.map((w,i)=>{ const v=seen(w); return {i,v,len:Math.hypot(v.x,v.y),far:at(v,FAR),rim:at(v,RING)}; });
-  const lev=own.map((w,i)=>{ const v=seen(w); return {i,v,len:Math.hypot(v.x,v.y),near:at(v,NEAR)}; });
-  const flat=[0,1,2].map(i=>{                    // tile i scales the two axes other than i
-    const a=lev[(i+1)%3].v, b=lev[(i+2)%3].v, v=a.clone().add(b), len=Math.hypot(v.x,v.y), e=c*.085;
-    if(len<.02) v.set(0,-1,v.z); const L=Math.hypot(v.x,v.y), far=c*Math.max(len*FLAT,.23), mid={x:c+v.x/L*far,y:c-v.y/L*far};   // never let it slide under the centre
-    const q=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([m,n])=>({x:mid.x+(a.x*m+b.x*n)*e,y:mid.y-(a.y*m+b.y*n)*e}));
-    return {i,v,len:L,mid,q,show:Math.abs(a.clone().cross(b).z)>.15};
+  const g=dial.clientWidth, c=g/2, inv=cam.quaternion.clone().invert(), at=v=>({x:c+v.x*c,y:c-v.y*c,z:v.z});
+  const ws=axesNow(), vs=ws.map(w=>w.clone().applyQuaternion(inv)), can=canScale();
+  const ax=ws.map((w,i)=>{
+    const v=vs[i], p=vs[(i+1)%3], q=vs[(i+2)%3], len=Math.hypot(v.x,v.y), ring=[];
+    const pt=(l,m,n)=>at(v.clone().multiplyScalar(l).addScaledVector(p,m).addScaledVector(q,n));
+    for(let k=0;k<96;k++){ const t=k/96*Math.PI*2, s=p.clone().multiplyScalar(Math.cos(t)).addScaledVector(q,Math.sin(t)), d=v.clone().cross(s); ring.push({...at(s.clone().multiplyScalar(RING)),front:s.z>-.1,tx:d.x,ty:-d.y}); }
+    const balls=can&&len>=ON?[1,-1].map(sg=>({...pt(RING*sg,0,0),sg,i,z:v.z*sg,front:v.z*sg>-.1})):[];
+    return {i,w,v,ring,pt,len,balls,tip:pt(TIP,0,0)};
   });
-  return {g,c,R:c*RING,ax,lev,flat};
+  if(ax.some(a=>a.len<ON)) ax.forEach(a=>{ if(Math.abs(a.v.z)<ON) a.ring=[]; });   // straight on: edge-on rings would only be lines on top of the arrows
+  return {g,c,R:c*RING,ax};
 }
-function ring(a,c,R){                            // points of the circle around axis a, in dial space
-  const u=V(0,0,1).cross(a.v); if(u.lengthSq()<1e-6) u.set(1,0,0); u.normalize(); const w=a.v.clone().cross(u), out=[];
-  for(let k=0;k<=64;k++){ const t=k/64*Math.PI*2, p=u.clone().multiplyScalar(Math.cos(t)).addScaledVector(w,Math.sin(t)); const d=a.v.clone().cross(p); out.push({x:c+p.x*R,y:c-p.y*R,z:p.z,tx:d.x,ty:-d.y}); }
-  return out;
+function hull(pts){                              // outline of a small solid: its corners, wrapped
+  const a=[...pts].sort((p,q)=>p.x-q.x||p.y-q.y), half=l=>{ const o=[]; for(const p of l){ while(o.length>1){ const [u,v]=o.slice(-2); if((v.x-u.x)*(p.y-u.y)-(v.y-u.y)*(p.x-u.x)>0) break; o.pop(); } o.push(p); } o.pop(); return o; };
+  return [...half(a),...half(a.reverse())];
 }
 function drawDial(){
-  const {g,c,R,ax,lev,flat}=dialGeo(), x=dctx, d=dial.width/g; x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,g,g);
-  x.lineCap='round'; x.lineJoin='round'; x.textAlign='center'; x.textBaseline='middle'; x.font='600 14px Lexend,system-ui,sans-serif';
-  const h=hold&&hold.g&&hold.h, live=canWork(), rim='rgba(0,0,0,.55)';
-  const disc=(X,Y,r,f)=>{ x.beginPath(); x.arc(X,Y,r,0,7); x.fillStyle=f; x.fill(); };
-  const line=(a,b,w,f)=>{ x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x,b.y); x.lineWidth=w; x.strokeStyle=f; x.stroke(); };
-  const hot=(t,i)=>!!h&&h.tool===t&&h.i===i, al=(t,i)=>!live?.28:h&&!hot(t,i)?.16:1;   // while dragging, only the handle in use stays lit
-  const circle=(w,f)=>{ x.beginPath(); x.arc(c,c,c-6,0,7); x.lineWidth=w; x.strokeStyle=f; x.stroke(); };
-  x.globalAlpha=al('outer'); circle(hot('outer')?11:7,rim); circle(hot('outer')?8:4,hot('outer')?'#fff':'#b4b6ba');
-  ax.forEach(a=>{ const r=ring(a,c,R).filter(p=>p.z>-.06), o=hot('rotate',a.i), start=r.findIndex((p,i)=>i&&Math.hypot(p.x-r[i-1].x,p.y-r[i-1].y)>R*.3), q=start>0?[...r.slice(start),...r.slice(0,start)]:r;   // only the near half of each ring
-    x.globalAlpha=al('rotate',a.i); for(const [w,f] of [[o?10:7.5,rim],[o?7:4.5,HUE[a.i]]]){ x.beginPath(); q.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)); x.lineWidth=w; x.strokeStyle=f; x.stroke(); } });
-  const mid={x:c,y:c}, items=[{z:0}];
-  lev.forEach(a=>items.push({a,t:'scale',z:a.v.z*NEAR})); ax.forEach(a=>items.push({a,t:'move',z:a.v.z*FAR})); flat.forEach(a=>items.push({a,t:'flat',z:a.v.z*FLAT}));
-  items.sort((m,n)=>m.z-n.z).forEach(({a,t})=>{
-    if(!a){ x.globalAlpha=live&&!h?1:.28; disc(c,c,6.5,rim); disc(c,c,4.5,'#f2f2f2'); return; }
-    if(t==='flat'?!a.show:a.len<.3) return;      // pointing at you or edge-on: nothing sensible to drag
-    const o=hot(t,a.i), f=HUE[a.i]; x.globalAlpha=al(t,a.i);
-    if(t==='flat'){ x.beginPath(); a.q.forEach((q,n)=>n?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y)); x.closePath(); x.lineWidth=o?8:5.5; x.strokeStyle=rim; x.stroke(); x.lineWidth=o?5:2.5; x.strokeStyle=x.fillStyle=f; const k=x.globalAlpha; x.globalAlpha=k*(o?.9:.45); x.fill(); x.globalAlpha=k; x.stroke(); return; }
-    if(t==='scale'){ const s=o?11:8.5, n=a.near; line(mid,n,7,rim); line(mid,n,4,f); x.beginPath(); if(x.roundRect) x.roundRect(n.x-s,n.y-s,2*s,2*s,4); else x.rect(n.x-s,n.y-s,2*s,2*s); x.lineWidth=3; x.strokeStyle=rim; x.stroke(); x.fillStyle=f; x.fill(); return; }
-    const s=o?14:12, n=a.far, ux=a.v.x/a.len, uy=-a.v.y/a.len; line(a.rim,n,8,rim); line(a.rim,n,5,f);
-    x.beginPath(); x.moveTo(n.x+ux*s*1.5,n.y+uy*s*1.5); x.lineTo(n.x-uy*s*.8+ux*s*.4,n.y+ux*s*.8+uy*s*.4); x.lineTo(n.x+uy*s*.8+ux*s*.4,n.y-ux*s*.8+uy*s*.4); x.closePath(); x.lineWidth=3; x.strokeStyle=rim; x.stroke(); x.fillStyle=f; x.fill();
-    disc(n.x,n.y,s,f); x.fillStyle='#111'; x.fillText(NAME[a.i],n.x,n.y+1);
+  const live=canWork(); dial.style.visibility=live?'':'hidden'; $('axes').hidden=!live||mode==='add'; if(!live) return;
+  const {g,c,R,ax}=dialGeo(), x=dctx, d=dial.width/g; x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,g,g); x.lineCap=x.lineJoin='round';
+  const h=hold&&hold.g&&hold.h, hot=(t,i)=>!!h&&h.tool===t&&h.i===i, al=(t,i)=>h&&!hot(t,i)?.14:1;   // while dragging, only the handle in use stays lit
+  const ink=(i,a=1)=>`rgba(${HUE[i]},${a})`, dark=a=>`rgba(0,0,0,${.5*a})`;
+  const trace=(pts,w,f,fill)=>{ for(const [k,s] of [[w+2,dark(1)],[w,f]]){ x.beginPath(); pts.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)); if(fill) x.closePath(); x.lineWidth=k; x.strokeStyle=s; x.stroke(); } if(fill){ x.fillStyle=f; x.fill(); } };
+  const blob=(X,Y,r,f)=>{ x.beginPath(); x.arc(X,Y,r+1,0,7); x.fillStyle=dark(1); x.fill(); x.beginPath(); x.arc(X,Y,r,0,7); x.fillStyle=f; x.fill(); };
+  for(const front of [false,true]) ax.forEach(a=>{   // every ring faint first, then the near sides solid on top. A ring is flat, so its depth changes evenly across the screen: one gradient fades it
+    if(!a.ring.length) return;
+    const sw=col=>{ if(!front) return col(.5); if(a.len<.02||Math.abs(a.v.z)<.004) return col(1);
+      const ux=a.v.x/a.len, uy=-a.v.y/a.len, k=-a.v.z/a.len*R, G=x.createLinearGradient(c+ux*k*BACK,c+uy*k*BACK,c+ux*k*NEAR,c+uy*k*NEAR);
+      for(let n=0;n<=6;n++){ const t=n/6; G.addColorStop(t,col(t*t*(3-2*t))); } return G; };
+    x.globalAlpha=al('rotate',a.i); const w=hot('rotate',a.i)?3:1.75;
+    for(const [k,f] of [[w+2,sw(dark)],[w,sw(o=>ink(a.i,o))]]){ x.beginPath(); a.ring.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)); x.closePath(); x.lineWidth=k; x.strokeStyle=f; x.stroke(); }
   });
+  const balls=ax.flatMap(a=>a.balls).sort((m,n)=>m.z-n.z), ball=b=>{
+    const o=hot('scale',b.i), r=o?8:6; x.globalAlpha=1; x.globalCompositeOperation='destination-out'; x.beginPath(); x.arc(b.x,b.y,r+1,0,7); x.fill(); x.globalCompositeOperation='source-over';   // clear what is under it, so a faded ball does not show the ring through
+    x.globalAlpha=al('scale',b.i)*(o?1:fade(b.z)); blob(b.x,b.y,r,ink(b.i)); };
+  const arrow=a=>{
+    if(a.len<ON) return;
+    const mv=hot('move',a.i), t=(mv?1.3:1)/c, cone=[a.pt(TIP+11*t,0,0)];
+    for(let k=0;k<20;k++) cone.push(a.pt(TIP-3*t,Math.cos(k*Math.PI/10)*6*t,Math.sin(k*Math.PI/10)*6*t));
+    x.globalAlpha=al('move',a.i); trace([a.pt(.08,0,0),a.tip],mv?2.5:1.75,ink(a.i)); trace(hull(cone),1,ink(a.i),true);
+  };
+  const by=[...ax].sort((m,n)=>m.v.z-n.v.z);
+  balls.filter(b=>!b.front).forEach(ball); by.filter(a=>a.v.z<-ON).forEach(arrow);
+  x.globalAlpha=al('mid'); blob(c,c,hot('mid')?8:6,'#f2f2f2');
+  by.filter(a=>a.v.z>=-ON).forEach(arrow); balls.filter(b=>b.front).forEach(ball);
   x.globalAlpha=1;
 }
-function hitDial(px,py){
-  const {c,R,ax,lev,flat}=dialGeo(), off=(q,r)=>Math.hypot(q.x-px,q.y-py)-r, d0=off({x:c,y:c},0);
-  if(d0>c+10) return null;
-  let best=null, m=1e9; const tryIt=(d,h)=>{ if(d<m){ m=d; best=h; } };
-  ax.forEach(a=>{ if(a.len>=.3) tryIt(off(a.far,14),{tool:'move',i:a.i,a}); });
-  lev.forEach(a=>{ if(a.len>=.3) tryIt(off(a.near,10),{tool:'scale',i:a.i,a}); });
-  flat.forEach(a=>{ if(a.show) tryIt(off(a.mid,9),{tool:'flat',i:a.i,a}); });
-  if(m<2) return best;
-  if(d0>c-18) return {tool:'outer'};
-  if(d0<9) return {tool:'mid'};
-  if(m<5) return best;                           // on a handle: it beats any ring passing behind it
-  let r=null, k=13;
-  ax.forEach(a=>ring(a,c,R).forEach(p=>{ if(p.z<-.06) return; const d=off(p,0); if(d<k){ k=d; r={tool:'rotate',i:a.i,a,tx:p.tx,ty:p.ty}; } }));
-  return r&&k<m+4?r:m<12?best:r;
+function hitDial(px,py){                         // thin to look at, wide to touch: the closest handle wins, measured against its own finger room
+  if(!canWork()) return null;
+  const {c,ax}=dialGeo(), far=q=>Math.hypot(q.x-px,q.y-py), d0=far({x:c,y:c}); if(d0>c+14) return null;
+  let best=null, m=1; const tryIt=(d,room,h)=>{ if(d/room<m){ m=d/room; best=h; } };
+  ax.forEach(a=>{ if(a.len>=ON) tryIt(far(a.tip),20,{tool:'move',i:a.i,a}); a.balls.forEach(b=>{ if(b.front) tryIt(far(b),20,{tool:'scale',i:a.i,a,sg:b.sg}); }); });
+  tryIt(d0,17,{tool:'mid'});
+  if(m<.75) return best;                         // on a handle: it beats any ring passing by
+  ax.forEach(a=>a.ring.forEach(p=>{ if(p.front) tryIt(far(p),15,{tool:'rotate',i:a.i,a,tx:p.tx,ty:p.ty}); }));
+  return best;
 }
 function takeDial(e){
   const b=dial.getBoundingClientRect(), h=hitDial(e.clientX-b.left,e.clientY-b.top); if(!h) return false;
   hold={id:e.pointerId,h,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,cx:b.left+b.width/2,cy:b.top+b.height/2,moved:false,ang:0};
-  if(h.tool!=='mid'&&canWork()){ hold.g=grab(); hold.own=hold.g.own; }
+  hold.g=grab();
   gest=null; wake(); return true;
 }
 function drag(X,Y){
   const H=hold, h=H.h, dx=X-H.x0, dy=Y-H.y0, sx=X-H.x, sy=Y-H.y;
-  if(!H.moved&&Math.hypot(dx,dy)<(h&&h.tool==='outer'?9:5)) return;
-  if(!H.moved&&H.g&&h.tool==='outer'){           // outer ring: in or out scales, along it turns; the first bit of the drag decides
-    const l=Math.hypot(H.x0-H.cx,H.y0-H.cy)||1; H.ux=(H.x0-H.cx)/l; H.uy=(H.y0-H.cy)/l;
-    H.grow=Math.abs(dx*H.ux+dy*H.uy)>Math.abs(dx*H.uy-dy*H.ux);
-    if(H.grow){ H.x0=X; H.y0=Y; }
-  }
+  if(!H.moved&&Math.hypot(dx,dy)<5) return;
   const first=!H.moved; H.moved=true; H.x=X; H.y=Y;
-  if(!H.g) return spin(sx,sy);                   // empty part of the dial, or nothing selected: turn the view
-  const c=H.g.c, v=h.a&&h.a.v; let op, txt;
+    const c=H.g.c, v=h.a&&h.a.v; let op, txt;
   if(h.tool==='move'){
-    const amt=(dx*v.x-dy*v.y)/Math.max(.12,v.x*v.x+v.y*v.y)*perPx(c);
-    op={kind:'move',vec:AXES[h.i].clone().multiplyScalar(amt)}; txt='Move '+NAME[h.i]+' '+(amt<0?'−':'+')+Math.abs(amt).toFixed(2);
-  } else if(h.tool==='scale'||h.tool==='flat'||H.grow){
-    const ddx=X-H.x0, ddy=Y-H.y0, out=H.grow?(ddx*H.ux+ddy*H.uy)/100:(ddx*v.x-ddy*v.y)/h.a.len/100, amt=clamp(Math.exp(out),.05,20);
-    op={kind:'scale',s:[0,1,2].map(i=>H.grow||(h.tool==='scale'?i===h.i:i!==h.i)?amt:1)};
-    txt='Scale '+(H.grow?'':[...NAME].filter((_,i)=>op.s[i]!==1).join('')+' ')+'×'+amt.toFixed(2);
+    const amt=(dx*v.x-dy*v.y)/h.a.len/Math.max(.35,h.a.len)*perPx(c);
+    op={kind:'move',vec:h.a.w.clone().multiplyScalar(amt)}; txt='Move '+(amt<0?'−':'+')+Math.abs(amt).toFixed(2);
+  } else if(h.tool==='mid'){                     // up or right grows, down or left shrinks
+    const amt=clamp(Math.exp((dx-dy)/130),.05,20); op={kind:'scale',s:[amt,amt,amt]}; txt='Scale ×'+amt.toFixed(2);
+  } else if(h.tool==='scale'){
+    const amt=clamp(Math.exp(h.sg*(dx*v.x-dy*v.y)/h.a.len/100),.05,20); op={kind:'scale',s:H.g.own.map(o=>Math.abs(o.dot(h.a.w))>.9?amt:1),amt,along:isGlobal()&&mode==='edit'?h.a.w:null}; txt='Scale ×'+amt.toFixed(2);
   } else {
-    const byView=h.tool==='outer', vz=byView?1:v.z;
-    if(Math.abs(vz)>.45){ const bx=first?H.x0:X-sx, by=first?H.y0:Y-sy, a=Math.atan2(by-H.cy,bx-H.cx)-Math.atan2(Y-H.cy,X-H.cx); H.ang+=Math.atan2(Math.sin(a),Math.cos(a))*Math.sign(vz); }
+    if(Math.abs(v.z)>.45){ const bx=first?H.x0:X-sx, by=first?H.y0:Y-sy, a=Math.atan2(by-H.cy,bx-H.cx)-Math.atan2(Y-H.cy,X-H.cx); H.ang+=Math.atan2(Math.sin(a),Math.cos(a))*Math.sign(v.z); }
     else H.ang+=(sx*h.tx+sy*h.ty)/(Math.hypot(h.tx,h.ty)||1)/dialGeo().R;
     const q=Math.PI/4, near=Math.round(H.ang/q)*q, ang=near&&Math.abs(near-H.ang)<.05?near:H.ang;       // light catch every 45°
-    op={kind:'turn',axis:byView?V(0,0,1).applyQuaternion(cam.quaternion):AXES[h.i],amt:ang}; txt='Rotate '+(byView?'':NAME[h.i]+' ')+Math.round(ang*180/Math.PI)+'°';
+    op={kind:'turn',axis:h.a.w,amt:ang}; txt='Rotate '+Math.round(ang*180/Math.PI)+'°';
   }
   apply(H.g,op); $('say').textContent=txt;
 }
 let lastT=0;
 function edgePush(t){                            // the dial sits at the bottom, so a drag that reaches the screen edge keeps going
-  const dt=Math.min(40,t-lastT); lastT=t; const H=hold; if(!H||!H.g||!H.moved||H.h.tool==='rotate'||(H.h.tool==='outer'&&!H.grow)) return;
+  const dt=Math.min(40,t-lastT); lastT=t; const H=hold; if(!H||!H.g||!H.moved||H.h.tool==='rotate') return;
   const E=14, v=.2*dt, px=H.x>W-E&&H.x>H.sx+4?v:H.x<E&&H.x<H.sx-4?-v:0, py=H.y>Ht-E&&H.y>H.sy+4?v:H.y<E&&H.y<H.sy-4?-v:0;
   if(px||py){ H.x0-=px; H.y0-=py; drag(H.x,H.y); }
 }
@@ -811,9 +820,9 @@ function release(e){
     if(e.type==='pointercancel') undoGrab(H.g); else if(mode!=='add') commit();
     if(mode==='edit') weigh();
   } else if(!H.moved&&e.type==='pointerup'){
-    const face=H.h.tool==='mid'&&dialGeo().ax.find(a=>a.len<.05);
-    if(H.h.tool==='move') look(AXES[H.h.i].clone());                                // tap an arrow: look straight along it
-    else if(face) look(AXES[face.i].clone().multiplyScalar(-Math.sign(face.v.z)));   // tap the centre there: see the other side
+    const face=H.h.tool==='mid'&&dialGeo().ax.find(a=>a.len<ON);
+    if(H.h.tool==='move') look(H.h.a.w);                                // tap an arrow: look straight along it
+    else if(face) look(face.w.clone().multiplyScalar(-Math.sign(face.v.z)));   // tap the centre there: see the other side
     else if(cast(H.sx,H.sy)) tap(H.sx,H.sy);                         // a tap on any other handle goes through to the model behind it
   }
   ui();
@@ -827,9 +836,11 @@ for(const i of [1,0]) for(const e of ENDS){
   b.onclick=()=>{ if(draft&&!hold) setEnd(i,e); }; $(i?'endHi':'endLo').append(b);
 }
 const press=(el,on)=>el.setAttribute('aria-pressed',!!on), vis=(id,on)=>$(id).hidden=!on;
+const AXPIC=['m13 3.500 7.500 5-2 9L10 20.500 3.500 15l2-9zM5.500 6l7 5.500 8-3M12.500 11.500 10 20.500','M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18'];
 function ui(){
   const ob=mode==='object', ed=mode==='edit', ad=mode==='add', cyl=ad&&draft.type==='cyl', n=ed?active.sel.size:0;
   vis('bMenu',ob); vis('back',ed); vis('no',ad); vis('ok',ad); vis('gap',!ad);
+  $('axPic').setAttribute('d',AXPIC[+world3]); $('axes').setAttribute('aria-label',world3?'Global axes. Switch to local':'Local axes. Switch to global');
   vis('rObj',ob); vis('rEdit',ed); vis('rAdd',ad); vis('endHi',cyl); vis('endLo',cyl);
   vis('plus',pop!=='add'); vis('addCube',pop==='add'); vis('addCyl',pop==='add'); vis('menu',pop==='menu'); vis('part',pop==='part');
   $('bMenu').setAttribute('aria-expanded',pop==='menu');
@@ -845,6 +856,7 @@ function ui(){
 const click=(id,f)=>$(id).addEventListener('click',()=>{ if(!hold) f(); });
 click('bMenu',()=>{ $('name').value=title; show(pop==='menu'?'':'menu'); }); click('back',()=>setMode('object'));
 click('plus',()=>parts.length>=MAX?tell('That is all 24 parts'):show('add')); click('addCube',()=>add('cube')); click('addCyl',()=>add('cyl'));
+click('axes',()=>{ world3=!world3; try{ localStorage.setItem(KEY+'-axes',world3?'global':'local'); }catch(e){} tell(world3?'Global axes':'Local axes'); });
 click('ok',()=>settle(true)); click('no',()=>settle(false)); click('copy',copy); click('del',remove);
 document.querySelectorAll('[data-sym]').forEach(b=>b.addEventListener('click',()=>{ if(draft&&!hold) setSym(b.dataset.sym); }));
 click('all',()=>{ const p=active, n=p.sel.size; p.sel.clear(); p.lead=0; if(!n) for(let i=0;i<p.t.n;i++) p.sel.add(i); note=''; weigh(); ui(); });
