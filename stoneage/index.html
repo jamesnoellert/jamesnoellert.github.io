@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stone Age</title>
+<meta name="description" content="A tiny 3D modelling app: two primitives, 24 parts, one thumb.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Stone Age">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600&display=swap">
+<style>
+/* VOICE a toy that is also a real tool
+   IDEA a grey metal maquette in a dark studio, worked with one dial under your thumb
+   PICTURE the model itself, top two thirds of the screen
+   COLOUR black, near-black greys, steel; yellow for whatever is selected; red/green/blue only for axes
+   TYPE Lexend
+   LAYOUT mode switch on top, tools bottom left, dial bottom right */
+:root{color-scheme:dark;--deep:#161616;--key:#262626;--ink:#f2f2f2;--soft:#9c9c9c;--hot:#ffd23f;--hotink:#2b2200;--dial:min(57vw,224px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#000;color:var(--ink);font:400 14px/1.3 Lexend,system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#view,#lasso{position:fixed;inset:0;width:100%;height:100%;display:block}
+#view{touch-action:none;background:#000}
+#lasso{pointer-events:none}
+button{font:inherit;color:inherit;border:0;background:var(--key);border-radius:13px;cursor:pointer;touch-action:manipulation;display:flex;align-items:center;justify-content:center;gap:1px;padding:0}
+button:hover{background:#333}
+button:active{transform:scale(.95)}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:disabled{opacity:.35;pointer-events:none}
+button[aria-pressed=true],#ok{background:var(--hot);color:var(--hotink);font-weight:600}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round;flex:none}
+#top{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:max(10px,env(safe-area-inset-top)) 12px 0;pointer-events:none}
+#top>*{pointer-events:auto}
+.sq{width:44px;height:44px}
+.seg{display:flex;background:var(--deep);border-radius:16px;padding:3px}
+.seg button{height:40px;padding:0 20px;background:none}
+.seg button[aria-pressed=true]{background:var(--hot)}
+#title{font-size:17px;font-weight:600;line-height:46px}
+#dock{position:fixed;left:0;right:0;bottom:0;padding:0 12px max(12px,env(safe-area-inset-bottom));pointer-events:none}
+#info{display:flex;gap:10px;min-height:20px;margin-bottom:8px;text-shadow:0 0 5px #000,0 0 5px #000}
+#count{color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
+#deck{display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
+#tools{pointer-events:auto;width:calc(100vw - var(--dial) - 32px);max-width:150px;display:grid;gap:6px}
+.pad{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.key{height:49px;flex-direction:column;font-size:13px}
+.wide{grid-column:1/-1}
+.line{flex-direction:row;gap:7px}
+.sl{grid-column:1/-1;height:53px;background:var(--deep);border-radius:13px;padding:5px 10px 0;font-size:13px}
+.sl label{display:block;line-height:15px}
+.sl.off{opacity:.35;pointer-events:none}
+input[type=range]{display:block;width:100%;appearance:none;-webkit-appearance:none;height:32px;margin:0;background:none;touch-action:none}
+input[type=range]::-webkit-slider-runnable-track{height:5px;border-radius:3px;background:#3c3c3c}
+input[type=range]::-moz-range-track{height:5px;border-radius:3px;background:#3c3c3c}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;margin-top:-10.5px;border-radius:50%;background:#d7d9db;border:0}
+input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:#d7d9db;border:0}
+#dial{pointer-events:auto;flex:none;width:var(--dial);height:var(--dial);touch-action:none;display:block;cursor:grab;border-radius:50%}
+#fail{position:fixed;inset:0;display:grid;place-items:center;padding:30px;text-align:center;font-size:17px;pointer-events:none}
+@media(max-height:520px){:root{--dial:190px}.key{height:43px}.key svg{width:18px;height:18px}}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="3D model. Drag to orbit, pinch to zoom, tap to select."></canvas>
+<canvas id="lasso"></canvas>
+<div id="fail">Stone Age</div>
+
+<div id="top">
+  <button class="sq" id="fresh" aria-label="Start a new model"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9 14h6"/></svg></button>
+  <div class="seg" id="modes" role="group" aria-label="Mode"><button id="mObj">Object</button><button id="mEdit">Edit</button></div>
+  <div id="title" hidden></div>
+  <button class="sq" id="frame" aria-label="Frame the model"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/><circle cx="12" cy="12" r="2.5"/></svg></button>
+</div>
+
+<div id="dock">
+  <div id="info"><span id="count"></span><span id="say" role="status"></span></div>
+  <div id="deck">
+    <div id="tools">
+      <div class="pad" id="pObj">
+        <button class="key" id="addCube"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Cube</button>
+        <button class="key" id="addCyl"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.700 3 3 7 3s7-1.300 7-3V6"/></svg>Cylinder</button>
+        <button class="key" id="copy"><svg viewBox="0 0 24 24"><path d="M8 8h12v12H8zM16 8V4H4v12h4"/></svg>Copy</button>
+        <button class="key" id="del"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>Delete</button>
+        <button class="key wide line multi"><svg viewBox="0 0 24 24"><path stroke-dasharray="3 3" d="M12 4c5 0 8 2.500 8 6s-3 6-8 6-8-2.500-8-6 3-6 8-6"/><path d="M8 15.500c-2 2 1 3-1 5.500"/></svg>Multi select</button>
+      </div>
+      <div class="pad" id="pEdit" hidden>
+        <button class="key" id="soft"><svg viewBox="0 0 24 24"><path d="M3 19c5 0 5-13 9-13s4 13 9 13"/><circle cx="12" cy="6" r="1.500"/></svg>Soft</button>
+        <button class="key" id="mirror" aria-label="Edit both sides together"><svg viewBox="0 0 24 24"><path stroke-dasharray="2.500 3" d="M12 3v18"/><path d="M9 7v10H3zM15 7v10h6z"/></svg>Mirror</button>
+        <div class="sl" id="softBox"><label for="size">Soft size</label><input id="size" type="range" min="0" max="1" step="0.01"></div>
+        <button class="key multi"><svg viewBox="0 0 24 24"><path stroke-dasharray="3 3" d="M12 4c5 0 8 2.500 8 6s-3 6-8 6-8-2.500-8-6 3-6 8-6"/><path d="M8 15.500c-2 2 1 3-1 5.500"/></svg>Multi</button>
+        <button class="key" id="all"><svg viewBox="0 0 24 24"><path d="M5 5h14v14H5z"/><path stroke-width="4.500" d="M5 5h0M19 5h0M5 19h0M19 19h0"/></svg><span>All</span></button>
+      </div>
+      <div class="pad" id="pAdd" hidden>
+        <div class="sl"><label for="amt" id="amtName">Round</label><input id="amt" type="range" min="0" max="1" step="0.01"></div>
+        <button class="key wide line" id="pair"><svg viewBox="0 0 24 24"><path stroke-dasharray="2.500 3" d="M12 3v18"/><path d="M9 7v10H3zM15 7v10h6z"/></svg>Symmetrical</button>
+        <button class="key" id="no" aria-label="Cancel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        <button class="key" id="ok" aria-label="Place this part"><svg viewBox="0 0 24 24"><path stroke-width="3" d="m4 13 5 5L20 6"/></svg></button>
+      </div>
+      <div class="pad" id="hist">
+        <button class="key" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/></svg></button>
+        <button class="key" id="redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h4"/></svg></button>
+      </div>
+    </div>
+    <canvas id="dial" aria-label="Transform dial. Arrows move, rings rotate, inner levers scale one axis, tiles scale two, and the outer ring scales everything or turns it to the view. Tap an arrow to look along it."></canvas>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const MAX = 24, KEY = 'blockout-v1';
+const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
+const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
+const lerp = (a,b,t) => a+(b-a)*t;
+
+/* ---------- shape templates: topology is fixed, only positions change ---------- */
+function finish(t){
+  const p = t.base(0.2), P = i => V(p[i*3],p[i*3+1],p[i*3+2]);
+  t.n = p.length/3;
+  for(const f of t.faces){                       // wind every face outward
+    const a=P(f[0]), b=P(f[1]), c=P(f[2]), mid=a.clone().add(b).add(c);
+    if(b.sub(a).cross(c.sub(a)).dot(mid)<0) f.reverse();
+  }
+  t.twin = []; t.side = [];
+  for(let i=0;i<t.n;i++){
+    const m=V(-p[i*3],p[i*3+1],p[i*3+2]); let near=1e9;
+    for(let j=0;j<t.n;j++){ const d=P(j).distanceToSquared(m); if(d<near){ near=d; t.twin[i]=j; } }
+    t.side[i] = t.twin[i]===i ? 0 : Math.sign(p[i*3]);
+  }
+  t.links = Array.from({length:t.n},()=>[]); t.inc = Array.from({length:t.n},()=>[]);   // which faces meet at a point, and which of those share an edge
+  const edge = new Map();
+  t.faces.forEach((f,n)=>f.forEach((a,i)=>{
+    t.inc[a].push(n); const b=f[(i+1)%f.length], k=a<b?a+'_'+b:b+'_'+a;
+    if(edge.has(k)){ const o=edge.get(k); t.links[a].push([o,n]); t.links[b].push([o,n]); } else edge.set(k,n);
+  }));
+  const seen = new Set(); t.edges = [];
+  for(const f of t.faces) f.forEach((a,i)=>{
+    const b=f[(i+1)%f.length], k=a<b?a+'_'+b:b+'_'+a;
+    if(!seen.has(k)){ seen.add(k); t.edges.push(a,b); }
+  });
+  return t;
+}
+function cubeShape(){
+  const N=4, grid=[], at=new Map(), faces=[];
+  const vert = g => { const k=g.join(); if(!at.has(k)){ at.set(k,grid.length); grid.push(g); } return at.get(k); };
+  for(let ax=0;ax<3;ax++) for(const s of [0,N]) for(let u=0;u<N;u++) for(let v=0;v<N;v++)
+    faces.push([[u,v],[u+1,v],[u+1,v+1],[u,v+1]].map(([a,b])=>{ const g=[0,0,0]; g[ax]=s; g[(ax+1)%3]=a; g[(ax+2)%3]=b; return vert(g); }));
+  const base = k => {
+    const r=k*.5, h=.5-r;
+    // slide the inner grid lines to the start of the bevel so flats stay flat
+    const a = r<.25 ? lerp(.25,.5-r,Math.min(1,r/.04)) : lerp(.25,.207,(r-.25)/.25);
+    const line=[-.5,-a,0,a,.5], out=[];
+    for(const g of grid){
+      const p=g.map(i=>line[i]), q=p.map(x=>clamp(x,-h,h)), d=p.map((x,i)=>x-q[i]), L=Math.hypot(...d);
+      out.push(...(L>1e-6 ? q.map((x,i)=>x+d[i]/L*r) : p));
+    }
+    return out;
+  };
+  return finish({faces,base,label:'Round'});
+}
+function cylShape(){
+  const S=12, H=4, faces=[], id=(r,s)=>r*S+s%S, lo=(H+1)*S, hi=lo+1;
+  for(let r=0;r<H;r++) for(let s=0;s<S;s++) faces.push([id(r,s),id(r+1,s),id(r+1,s+1),id(r,s+1)]);
+  for(let s=0;s<S;s++){ faces.push([lo,id(0,s),id(0,s+1)]); faces.push([hi,id(H,s),id(H,s+1)]); }
+  const base = k => {
+    const out=[];
+    for(let r=0;r<=H;r++) for(let s=0;s<S;s++){ const R=.5*(1-k*r/H), a=s/S*Math.PI*2; out.push(R*Math.cos(a), r/H-.5, R*Math.sin(a)); }
+    out.push(0,-.5,0, 0,.5,0);
+    return out;
+  };
+  return finish({faces,base,label:'Cone'});
+}
+
+function start(saved){
+/* ---------- scene ---------- */
+const SHAPES = {cube:cubeShape(), cyl:cylShape()};
+const view=$('view'), dial=$('dial'), dctx=dial.getContext('2d'), lcv=$('lasso'), lctx=lcv.getContext('2d');
+const gl = new THREE.WebGLRenderer({canvas:view,antialias:true,alpha:true});
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35,1,.05,200);
+const orbit = {t:V(0,1.45,0), r:11, th:.72, ph:1.2};
+const FLIP = new THREE.Matrix4().makeScale(-1,1,1);
+
+function matcap(){
+  const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d');
+  const fill=(x,y,r0,r1,stops,op)=>{ g.globalCompositeOperation=op||'source-over'; const q=g.createRadialGradient(x,y,r0,x,y,r1); stops.forEach(([o,k])=>q.addColorStop(o,k)); g.fillStyle=q; g.fillRect(0,0,256,256); };
+  fill(92,72,4,225,[[0,'#ffffff'],[.13,'#e2e4e7'],[.27,'#a3a6ab'],[.42,'#63666b'],[.6,'#323338'],[.8,'#1d1e21'],[1,'#17181a']]);
+  fill(186,206,0,92,[[0,'rgba(190,197,206,.8)'],[.5,'rgba(120,125,132,.3)'],[1,'rgba(90,92,96,0)']],'lighten');   // bounce light, for the metal feel
+  fill(86,58,0,40,[[0,'rgba(255,255,255,.75)'],[1,'rgba(255,255,255,0)']]);
+  fill(128,128,104,130,[[0,'rgba(150,154,160,0)'],[1,'rgba(150,154,160,.6)']],'lighten');                          // rim, so edges hold against black
+  return new THREE.CanvasTexture(c);
+}
+const cap = matcap();
+const off1 = {polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1};
+const clay = new THREE.MeshMatcapMaterial({matcap:cap,...off1});
+const faded = new THREE.MeshMatcapMaterial({matcap:cap,color:0x737373,...off1});
+const xrayMat = new THREE.MeshMatcapMaterial({matcap:cap,transparent:true,opacity:.45,depthTest:false,depthWrite:false});
+const uni = {res:{value:new THREE.Vector2(1,1)}, dpr:{value:1}};
+const hullMat = (hex) => new THREE.ShaderMaterial({side:THREE.BackSide,uniforms:{...uni,col:{value:new THREE.Color(hex)}},
+  vertexShader:`uniform vec2 res;void main(){vec4 c=projectionMatrix*modelViewMatrix*vec4(position,1.);vec2 n=(normalMatrix*normal).xy;float l=length(n);if(l>1e-5)c.xy+=n/l*6./res*c.w;gl_Position=c;}`,
+  fragmentShader:`uniform vec3 col;void main(){gl_FragColor=vec4(col,1.);}`});
+const hullHot = hullMat('#ffd23f'), hullTwin = hullMat('#b99c45');
+const dotMat = (xray) => new THREE.ShaderMaterial({transparent:true,depthTest:!xray,depthWrite:false,uniforms:{...uni,al:{value:xray?.22:1}},
+  vertexShader:`attribute float w;varying float vw;uniform float dpr;void main(){vw=w;vec4 e=modelViewMatrix*vec4(position,1.);e.xyz*=.994;gl_Position=projectionMatrix*e;gl_PointSize=(w>.999?13.:8.+3.*w)*dpr;}`,
+  fragmentShader:`varying float vw;uniform float al;void main(){float d=length(gl_PointCoord-.5);if(d>.5)discard;vec3 k=mix(vec3(.96,.97,.95),vec3(1.,.72,.1),smoothstep(0.,.9,vw));if(vw>.999)k=vec3(1.,.88,.2);gl_FragColor=vec4(d>.36?vec3(.1,.13,.15):k,al);}`});
+const dots=dotMat(false), dotsX=dotMat(true);
+const wire = new THREE.ShaderMaterial({transparent:true,depthWrite:false,
+  vertexShader:`void main(){vec4 e=modelViewMatrix*vec4(position,1.);e.xyz*=.998;gl_Position=projectionMatrix*e;}`,
+  fragmentShader:`void main(){gl_FragColor=vec4(.03,.03,.04,.75);}`});
+
+/* ---------- parts ---------- */
+let parts=[], nextId=1, mode='object', draft=null, multi=false, soft=true, radius=.6, active=null;
+const AXES=[V(1),V(0,1),V(0,0,1)];
+const picked = () => parts.filter(p=>p.on);
+
+function makePart(d){
+  const t=SHAPES[d.type], p={id:d.id||nextId++, type:d.type, t, k:d.k||0, pair:!!d.pair||d.sym==='object', esym:!!d.esym||d.sym==='edit', on:false, sel:new Set(), m:new THREE.Matrix4(), off:new Float32Array(t.n*3), pos:new Float32Array(t.n*3)};
+  nextId=Math.max(nextId,p.id+1);
+  if(d.m) p.m.fromArray(d.m);
+  if(d.off&&d.off.length===t.n*3) p.off.set(d.off);
+  const corners=t.faces.reduce((n,f)=>n+(f.length-2)*3,0), buf=n=>new THREE.BufferAttribute(new Float32Array(n),3);
+  p.geo=new THREE.BufferGeometry(); p.geo.setAttribute('position',buf(corners*3)); p.geo.setAttribute('normal',buf(corners*3));
+  const shared=new THREE.BufferAttribute(p.pos,3);
+  p.hgeo=new THREE.BufferGeometry(); p.hgeo.setAttribute('position',shared); p.hgeo.setAttribute('normal',buf(t.n*3));
+  p.hgeo.setIndex(t.faces.flatMap(f=>f.length===4?[f[0],f[1],f[2],f[0],f[2],f[3]]:f));
+  p.lgeo=new THREE.BufferGeometry(); p.lgeo.setAttribute('position',shared); p.lgeo.setIndex(t.edges);
+  p.dgeo=new THREE.BufferGeometry(); p.dgeo.setAttribute('position',shared); p.dgeo.setAttribute('w',new THREE.BufferAttribute(new Float32Array(t.n),1));
+  p.mesh=new THREE.Mesh(p.geo,clay); p.twin=new THREE.Mesh(p.geo,clay);
+  p.hull=new THREE.Mesh(p.hgeo,hullHot); p.hull2=new THREE.Mesh(p.hgeo,hullTwin);
+  p.lines=new THREE.LineSegments(p.lgeo,wire); p.dots=new THREE.Points(p.dgeo,dots); p.dotsX=new THREE.Points(p.dgeo,dotsX);
+  p.ghost=new THREE.Mesh(p.geo,xrayMat); p.ghost.renderOrder=4;
+  p.mesh.userData={p}; p.twin.userData={p,twin:true};
+  p.all=[p.ghost,p.mesh,p.twin,p.hull,p.hull2,p.lines,p.dots,p.dotsX];
+  p.dotsX.renderOrder=2; p.lines.renderOrder=1; p.dots.renderOrder=3;
+  p.all.forEach(o=>{ o.matrixAutoUpdate=false; o.frustumCulled=false; scene.add(o); });
+  reshape(p); place(p);
+  return p;
+}
+function drop(p){ p.all.forEach(o=>scene.remove(o)); [p.geo,p.hgeo,p.lgeo,p.dgeo].forEach(g=>g.dispose()); }
+function reshape(p){
+  const b=p.t.base(p.k); for(let i=0;i<b.length;i++) p.pos[i]=b[i]+p.off[i];
+  remesh(p);
+}
+const SHARP = Math.cos(70*Math.PI/180)-1e-6;     // faces that turn more than this keep a hard edge
+function remesh(p){
+  const P=p.geo.attributes.position, N=p.geo.attributes.normal, H=p.hgeo.attributes.normal, q=p.pos, F=p.t.faces;
+  const X=V(),Y=V(),Z=V(); p.m.extractBasis(X,Y,Z); const flip=p.m.determinant()<0?-1:1;
+  const at=[]; for(let i=0;i<p.t.n;i++) at.push(V().addScaledVector(X,q[i*3]).addScaledVector(Y,q[i*3+1]).addScaledVector(Z,q[i*3+2])); // true proportions, so a stretched part is judged as it looks
+  const area=F.map(f=>{ const [a,b,c,d]=f.map(i=>at[i]); return (d?c.clone().sub(a).cross(d.clone().sub(b)):b.clone().sub(a).cross(c.clone().sub(a))).multiplyScalar(flip); });
+  const unit=area.map(n=>n.lengthSq()>1e-14?n.clone().normalize():V());
+  const local=n=>n.set(X.dot(n),Y.dot(n),Z.dot(n)).normalize(), norm=F.map(()=>({}));
+  for(let i=0;i<p.t.n;i++){
+    const g={}, sum={}, whole=V(); p.t.inc[i].forEach(f=>g[f]=f);
+    for(const [a,b] of p.t.links[i]) if(g[a]!==g[b]&&unit[a].dot(unit[b])>=SHARP){ const from=g[b], to=g[a]; for(const f in g) if(g[f]===from) g[f]=to; }
+    for(const f of p.t.inc[i]){ (sum[g[f]]=sum[g[f]]||V()).add(area[f]); whole.add(unit[f]); }   // big faces weigh more, so flats stay flat
+    for(const k in sum) local(sum[k]);
+    for(const f of p.t.inc[i]) norm[f][i]=sum[g[f]];
+    local(whole); H.setXYZ(i,whole.x,whole.y,whole.z);
+  }
+  let c=0;
+  F.forEach((f,n)=>{ for(const j of f.length===4?[0,1,2,0,2,3]:[0,1,2]){ const i=f[j], v=norm[n][i]; P.setXYZ(c,q[i*3],q[i*3+1],q[i*3+2]); N.setXYZ(c,v.x,v.y,v.z); c++; } });
+  P.needsUpdate=N.needsUpdate=H.needsUpdate=p.dgeo.attributes.position.needsUpdate=true;
+  p.geo.computeBoundingSphere(); p.geo.boundingBox=null;
+  wake();
+}
+function place(p){
+  const f=new THREE.Matrix4().multiplyMatrices(FLIP,p.m);
+  p.all.forEach(o=>{ o.matrix.copy(o===p.twin||o===p.hull2?f:p.m); o.matrixWorldNeedsUpdate=true; });
+  wake();
+}
+function dress(){                                // visibility and colours follow mode + selection
+  const ed=mode==='edit';
+  for(const p of parts){
+    const pair=p.pair;
+    p.mesh.material=p.twin.material=mode!=='object'&&!p.on?faded:clay; p.ghost.visible=p===draft;
+    p.twin.visible=pair; p.hull.visible=p.on&&!ed; p.hull2.visible=p.on&&!ed&&pair;
+    p.lines.visible=p.dots.visible=p.dotsX.visible=p.on&&ed;
+  }
+  if(ed) weigh();
+  wake();
+}
+
+/* ---------- vertex weights: selection + soft falloff over every selected part ---------- */
+const world = (p,i) => V(p.pos[i*3],p.pos[i*3+1],p.pos[i*3+2]).applyMatrix4(p.m);
+function weigh(){
+  const ps=picked(), src=[];
+  for(const p of ps){
+    p.eff=new Set(p.sel); p.lead=0;
+    if(p.esym&&p.sel.size){              // fold the selection onto its busier side; the other side copies it
+      let s=0; p.sel.forEach(i=>s+=p.t.side[i]); p.lead=s<0?-1:1;
+      p.eff=new Set([...p.sel].map(i=>p.t.side[i]===-p.lead?p.t.twin[i]:i));
+    } else if(p.esym) p.lead=1;
+    p.eff.forEach(i=>src.push(world(p,i)));
+  }
+  // an edit-mirrored part reached only by falloff follows whichever side is nearer the source
+  for(const p of ps) if(p.esym&&!p.sel.size&&src.length){
+    const inv=p.m.clone().invert(); let s=0; src.forEach(v=>s+=v.clone().applyMatrix4(inv).x); p.lead=s<0?-1:1;
+  }
+  for(const p of ps){
+    p.w=new Float32Array(p.t.n);
+    for(let i=0;i<p.t.n;i++){
+      if(p.lead&&p.t.side[i]===-p.lead) continue;
+      if(p.eff.has(i)) p.w[i]=1;
+      else if(soft&&src.length){
+        const v=world(p,i); let d=1e9; for(const s of src) d=Math.min(d,s.distanceToSquared(v));
+        const t=1-Math.sqrt(d)/radius; if(t>0) p.w[i]=Math.min(.998,t*t*(3-2*t));
+      }
+    }
+    const a=p.dgeo.attributes.w;
+    for(let i=0;i<p.t.n;i++) a.array[i]=p.lead&&p.t.side[i]===-p.lead?p.w[p.t.twin[i]]:p.w[i];
+    a.needsUpdate=true;
+  }
+  wake();
+}
+const pointCount = () => picked().reduce((n,p)=>n+p.sel.size,0);
+const canWork = () => mode==='edit' ? pointCount()>0 : picked().length>0;
+
+function pivot(){
+  const c=V(); let n=0;
+  for(const p of picked()){
+    if(mode==='edit') p.sel.forEach(i=>{ c.add(world(p,i)); n++; });
+    else { c.add(V().setFromMatrixPosition(p.m)); n++; }
+  }
+  return n?c.divideScalar(n):orbit.t.clone();
+}
+
+/* ---------- transforms: move and turn use world axes; scale always uses each part's own axes, so nothing skews ---------- */
+function ownAxes(){
+  const p=active&&active.on?active:picked()[0]; if(!p) return AXES;
+  const a=[V(),V(),V()]; p.m.extractBasis(...a); a.forEach(v=>v.normalize());
+  if(p.m.determinant()<0) a[0].negate();          // the mirrored side points its X the same way as the world
+  return a;
+}
+function opMatrix(op,c,w=1){
+  if(op.kind==='move') return new THREE.Matrix4().makeTranslation(op.vec.x*w,op.vec.y*w,op.vec.z*w);
+  return new THREE.Matrix4().makeTranslation(c.x,c.y,c.z).multiply(new THREE.Matrix4().makeRotationAxis(op.axis,op.amt*w)).multiply(new THREE.Matrix4().makeTranslation(-c.x,-c.y,-c.z));
+}
+function grab(){
+  if(mode==='edit') weigh();
+  return {c:pivot(), own:ownAxes(), ps:picked().map(p=>({p, m:p.m.clone(), inv:p.m.clone().invert(), pos:p.pos.slice()}))};
+}
+function apply(g,op){
+  if(mode!=='edit'){
+    if(op.kind==='move'&&g.ps.length===1&&!g.ps[0].p.pair&&Math.abs(op.vec.x)>1e-6&&Math.abs(g.c.x+op.vec.x)<.06) op.vec.x=-g.c.x; // centre magnet
+    if(op.kind==='scale'){
+      const [x,y,z]=g.own, u=x.clone(), v=y.clone().addScaledVector(u,-u.dot(y)).normalize(), n=z.clone().addScaledVector(u,-u.dot(z)); n.addScaledVector(v,-v.dot(n)).normalize();
+      for(const s of g.ps){
+        const d=V().setFromMatrixPosition(s.m).sub(g.c), at=g.c.clone(); [u,v,n].forEach((a,i)=>at.addScaledVector(a,a.dot(d)*op.s[i]));
+        s.p.m.copy(s.m).scale(V(...op.s)).setPosition(at); remesh(s.p); place(s.p);
+      }
+      return;
+    }
+    const T=opMatrix(op,g.c);
+    for(const s of g.ps){ s.p.m.multiplyMatrices(T,s.m); place(s.p); }
+    return;
+  }
+  const sc=op.kind==='scale'&&op.s, full=sc?null:opMatrix(op,g.c), v=V();
+  for(const {p,m,inv,pos} of g.ps){
+    const b=p.t.base(p.k), o=g.c.clone().applyMatrix4(inv); let hit=false;
+    for(let i=0;i<p.t.n;i++){
+      const w=p.w[i]; if(!w) continue; hit=true;
+      const x=pos[i*3], y=pos[i*3+1], z=pos[i*3+2];
+      if(sc) v.set(o.x+(x-o.x)*lerp(1,sc[0],w),o.y+(y-o.y)*lerp(1,sc[1],w),o.z+(z-o.z)*lerp(1,sc[2],w));
+      else v.set(x,y,z).applyMatrix4(m).applyMatrix4(w===1?full:opMatrix(op,g.c,w)).applyMatrix4(inv);
+      let dx=v.x-x; const dy=v.y-y, dz=v.z-z;
+      if(p.lead&&p.t.side[i]===0) dx=0;
+      p.pos[i*3]=x+dx; p.pos[i*3+1]=y+dy; p.pos[i*3+2]=z+dz;
+      if(p.lead&&p.t.side[i]){ const j=p.t.twin[i]; p.pos[j*3]=pos[j*3]-dx; p.pos[j*3+1]=pos[j*3+1]+dy; p.pos[j*3+2]=pos[j*3+2]+dz; }
+    }
+    if(hit){ for(let i=0;i<b.length;i++) p.off[i]=p.pos[i]-b[i]; remesh(p); }
+  }
+}
+
+/* ---------- history + autosave ---------- */
+let past=[], at=-1;
+const r4 = x => Math.round(x*1e4)/1e4;
+const dump = () => JSON.stringify(parts.map(p=>({id:p.id,type:p.type,k:p.k,pair:p.pair,esym:p.esym,m:p.m.toArray().map(x=>Math.round(x*1e6)/1e6),off:p.off.some(x=>Math.abs(x)>1e-5)?[...p.off].map(r4):undefined})));
+function store(){ try{ localStorage.setItem(KEY,past[at]); }catch(e){} }
+function commit(){
+  const s=dump(); if(s===past[at]) return ui();
+  past=past.slice(0,at+1); past.push(s); if(past.length>80) past.shift(); at=past.length-1; store(); ui();
+}
+function load(json){
+  const was=new Map(parts.map(p=>[p.id,p])), act=active&&active.id;
+  const list=JSON.parse(json).slice(0,MAX); parts.forEach(drop);
+  parts=list.map(makePart);
+  parts.forEach(p=>{ const o=was.get(p.id); if(o){ p.on=o.on; if(o.type===p.type) p.sel=o.sel; } });
+  active=parts.find(p=>p.id===act)||null;
+  if(!picked().length) mode='object';
+  dress(); ui();
+}
+function step(d){ if(draft||past[at+d]===undefined) return; at+=d; note=''; load(past[at]); store(); }
+
+/* ---------- actions ---------- */
+let note='', noteT=0;
+function tell(s){ note=s; clearTimeout(noteT); noteT=setTimeout(()=>{ note=''; ui(); },2600); ui(); }
+function only(p){ parts.forEach(q=>q.on=q===p); active=p||null; }
+function add(type){
+  if(parts.length>=MAX) return tell('That is all 24 parts. Delete one to add another.');
+  const p=makePart({type,esym:true}); p.m.makeTranslation(0,Math.max(.5,r4(orbit.t.y)),0); place(p);
+  note=''; draft=p; parts.push(p); mode='add'; only(p); dress(); ui();
+}
+function setPair(on){                            // pairs start out to the side you see as right; singles in the middle
+  const p=draft; let x=0; p.pair=on; p.esym=!on;
+  if(on){
+    parts.forEach(q=>{ if(q!==p) for(let i=0;i<q.t.n;i++){ const v=world(q,i).x; x=Math.max(x,Math.abs(v)); } });
+    x=clamp(x+.5,.8,1.5)*(V(1).applyQuaternion(cam.quaternion).x<0?-1:1);
+  }
+  p.m.elements[12]=r4(x); place(p); dress(); ui();
+}
+function settle(keep){
+  const p=draft; if(!p||hold) return; draft=null; mode='object';
+  if(keep){ dress(); commit(); } else { drop(p); parts=parts.filter(q=>q!==p); active=null; dress(); ui(); }
+}
+function copy(){
+  const ps=picked(); if(parts.length+ps.length>MAX) return tell('Not enough room: 24 parts is the limit.');
+  const made=ps.map(p=>{ const q=makePart({type:p.type,k:p.k,pair:p.pair,esym:p.esym,m:p.m.toArray(),off:p.off}); q.m.premultiply(new THREE.Matrix4().makeTranslation(.25,.25,0)); place(q); return q; });
+  parts.forEach(p=>p.on=false); parts.push(...made); made.forEach(p=>p.on=true); active=made[0]; dress(); commit();
+}
+function remove(){ picked().forEach(drop); parts=parts.filter(p=>!p.on); active=null; mode='object'; dress(); commit(); }
+function setMode(m){
+  if(draft) return;
+  if(m==='edit'&&!picked().length) return tell('Select a part first, then edit its points.');
+  mode=m; dress(); ui();
+}
+function frame(every){
+  const b=new THREE.Box3(), list=every!==true&&picked().length?picked():parts; scene.updateMatrixWorld(true);
+  list.forEach(p=>{ for(let i=0;i<p.t.n;i++){ const v=world(p,i); b.expandByPoint(v); if(p.pair) b.expandByPoint(v.setX(-v.x)); } });
+  if(b.isEmpty()) b.set(V(-1,0,-1),V(1,2,1));
+  const s=b.getSize(V()).length()/2, f=Math.tan(cam.fov*Math.PI/360)*Math.min(clamp((Ht-dial.offsetHeight-110)/Ht,.25,.62),cam.aspect);
+  fly({t:b.getCenter(V()), r:clamp(s/f*.86,2,40)});
+}
+
+/* ---------- camera ---------- */
+let W=1,Ht=1,dirty=true,flight=0;
+const wake = () => { dirty=true; };
+function aim(){
+  const {t,r,th,ph}=orbit; cam.position.set(t.x+r*Math.sin(ph)*Math.sin(th),t.y+r*Math.cos(ph),t.z+r*Math.sin(ph)*Math.cos(th));
+  cam.lookAt(t); cam.updateMatrixWorld(); wake();
+}
+function fly(to){
+  const a={t:orbit.t.clone(),r:orbit.r,th:orbit.th,ph:orbit.ph}, b={...a,...to}, id=++flight, t0=performance.now();
+  b.th=a.th+Math.atan2(Math.sin(b.th-a.th),Math.cos(b.th-a.th));
+  const ms=matchMedia('(prefers-reduced-motion:reduce)').matches?1:260;
+  const go=()=>{ if(id!==flight) return; let k=clamp((performance.now()-t0)/ms,0,1); const e=1-(1-k)**3;
+    orbit.t.lerpVectors(a.t,b.t,e); orbit.r=lerp(a.r,b.r,e); orbit.th=lerp(a.th,b.th,e); orbit.ph=lerp(a.ph,b.ph,e); aim(); if(k<1) requestAnimationFrame(go); };
+  go();
+}
+function spin(dx,dy){ flight++; orbit.th-=dx*.009; orbit.ph=clamp(orbit.ph-dy*.009,.002,Math.PI-.002); aim(); }
+const perPx = c => 2*Math.tan(cam.fov*Math.PI/360)*Math.max(.3,c.clone().sub(cam.position).dot(cam.getWorldDirection(V())))/Ht;
+function pan(dx,dy){ flight++; const k=perPx(orbit.t); orbit.t.add(V(-dx*k,dy*k,0).applyQuaternion(cam.quaternion)); aim(); }
+function zoom(f){ flight++; orbit.r=clamp(orbit.r*f,1.2,40); aim(); }
+function size(){
+  W=innerWidth; Ht=innerHeight; const d=Math.min(devicePixelRatio||1,2.5);
+  gl.setPixelRatio(d); gl.setSize(W,Ht,false); uni.res.value.set(W,Ht); uni.dpr.value=d;
+  lcv.width=W*d; lcv.height=Ht*d; lctx.setTransform(d,0,0,d,0,0);
+  cam.aspect=W/Ht; const dock=dial.offsetHeight+46; cam.setViewOffset(W,Ht,0,(dock-60)/2,W,Ht); cam.updateProjectionMatrix();
+  const g=dial.clientWidth; dial.width=dial.height=Math.round(g*d); aim();
+}
+
+/* ---------- viewport touch: tap selects, drag orbits (or lassos in Multi), two fingers pan + zoom ---------- */
+const ptr=new Map(); let gest=null, loop=[];
+const xy = v => { const q=v.clone().project(cam); return [(q.x+1)/2*W,(1-q.y)/2*Ht,q.z]; };
+const ray = new THREE.Raycaster();
+const solids = () => parts.flatMap(p=>p.pair?[p.mesh,p.twin]:[p.mesh]);
+function cast(x,y){ scene.updateMatrixWorld(); ray.setFromCamera({x:x/W*2-1,y:1-y/Ht*2},cam); return ray.intersectObjects(solids())[0]; }
+function tapObject(x,y,more){
+  const h=cast(x,y);
+  if(!h){ if(!more) only(null); }
+  else {
+    const {p,twin}=h.object.userData;
+    if(twin){ p.m.premultiply(FLIP); place(p); }   // work on the side that was touched; the pair looks identical
+    if(more){ p.on=!p.on; active=p.on?p:null; } else only(p);
+  }
+  dress(); ui();
+}
+function tapPoint(x,y,more){
+  let best=null, score=30;
+  for(const p of picked()) for(let i=0;i<p.t.n;i++){
+    const v=world(p,i), [a,b,z]=xy(v); if(z>1) continue;
+    let d=Math.hypot(a-x,b-y); if(d>=score) continue;
+    const h=cast(a,b); if(h&&h.distance<v.distanceTo(cam.position)-.03) d+=14;   // prefer points you can see
+    if(d<score){ score=d; best={p,i}; }
+  }
+  if(!more) picked().forEach(p=>p.sel.clear());
+  if(best){
+    const {p,i}=best, v=world(p,i), stack=[]; for(let j=0;j<p.t.n;j++) if(world(p,j).distanceTo(v)<1e-4) stack.push(j); // cone tips are several points
+    const rm=more&&p.sel.has(i); stack.forEach(j=>rm?p.sel.delete(j):p.sel.add(j)); active=p;
+  }
+  weigh(); ui();
+}
+function inLoop(x,y){ let c=false; for(let i=0,j=loop.length-1;i<loop.length;j=i++){ const [a,b]=loop[i],[e,f]=loop[j]; if((b>y)!==(f>y)&&x<(e-a)*(y-b)/(f-b)+a) c=!c; } return c; }
+function endLasso(){
+  if(mode==='edit') for(const p of picked()) for(let i=0;i<p.t.n;i++){ const [a,b]=xy(world(p,i)); if(inLoop(a,b)) p.sel.add(i); }
+  if(mode==='object') for(const p of parts){
+    const c=V().setFromMatrixPosition(p.m), [a,b]=xy(c), [e,f]=xy(c.setX(-c.x));
+    if(inLoop(a,b)||(p.pair&&inLoop(e,f))){ p.on=true; active=active||p; }
+  }
+  loop=[]; drawLasso(); dress(); ui();
+}
+function drawLasso(){
+  lctx.clearRect(0,0,W,Ht); if(loop.length<2) return;
+  lctx.beginPath(); loop.forEach(([x,y],i)=>i?lctx.lineTo(x,y):lctx.moveTo(x,y)); lctx.closePath();
+  lctx.fillStyle='rgba(255,210,63,.14)'; lctx.fill(); lctx.strokeStyle='#ffd23f'; lctx.lineWidth=2; lctx.setLineDash([6,5]); lctx.stroke();
+}
+const duo = () => { const [a,b]=[...ptr.values()]; return {x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.hypot(a.x-b.x,a.y-b.y)||1}; };
+view.addEventListener('pointerdown',e=>{
+  try{ view.setPointerCapture(e.pointerId); }catch(_){}
+  ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(ptr.size===1) gest={kind:'wait',x:e.clientX,y:e.clientY,more:multi||e.shiftKey,pan:e.button>0};
+  else if(ptr.size===2){ loop=[]; drawLasso(); gest={kind:'duo',...duo()}; }
+});
+view.addEventListener('pointermove',e=>{
+  const p=ptr.get(e.pointerId); if(!p||!gest) return;
+  const dx=e.clientX-p.x, dy=e.clientY-p.y;
+  if(gest.kind==='wait'){ if(Math.hypot(e.clientX-gest.x,e.clientY-gest.y)<7) return; gest.kind=gest.pan?'pan':multi&&!draft?'lasso':'orbit'; if(gest.kind==='lasso') loop=[[gest.x,gest.y]]; }
+  p.x=e.clientX; p.y=e.clientY;
+  if(gest.kind==='orbit') spin(dx,dy);
+  if(gest.kind==='pan') pan(dx,dy);
+  if(gest.kind==='lasso'){ loop.push([p.x,p.y]); drawLasso(); }
+  if(gest.kind==='duo'&&ptr.size===2){ const n=duo(); pan(n.x-gest.x,n.y-gest.y); zoom(gest.d/n.d); Object.assign(gest,n); }
+});
+function lift(e){
+  if(!ptr.delete(e.pointerId)||!gest) return;
+  const ok=e.type==='pointerup';
+  if(gest.kind==='wait'&&ok&&!gest.pan&&!draft) (mode==='edit'?tapPoint:tapObject)(gest.x,gest.y,gest.more);
+  if(gest.kind==='lasso'){ if(ok) endLasso(); else { loop=[]; drawLasso(); } }
+  gest=ptr.size?{kind:'done'}:null;
+}
+view.addEventListener('pointerup',lift); view.addEventListener('pointercancel',lift);
+view.addEventListener('wheel',e=>{ e.preventDefault(); zoom(Math.exp(clamp(e.deltaY,-80,80)*.003)); },{passive:false});
+view.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('gesturestart',e=>e.preventDefault());
+
+/* ---------- the dial ---------- */
+const HUE=['#ff6468','#86dd62','#58b2ff'], NAME='XYZ';
+let hold=null;
+const FAR=.71, RING=.53, NEAR=.35, FLAT=.24;      // arrows outside the rings; scale levers and two-axis tiles inside
+function dialGeo(){
+  const g=dial.clientWidth, c=g/2, inv=cam.quaternion.clone().invert(), own=hold&&hold.own||ownAxes();
+  const at=(v,k)=>({x:c+v.x*c*k,y:c-v.y*c*k}), seen=w=>w.clone().applyQuaternion(inv);
+  const ax=AXES.map((w,i)=>{ const v=seen(w); return {i,v,len:Math.hypot(v.x,v.y),far:at(v,FAR),rim:at(v,RING)}; });
+  const lev=own.map((w,i)=>{ const v=seen(w); return {i,v,len:Math.hypot(v.x,v.y),near:at(v,NEAR)}; });
+  const flat=[0,1,2].map(i=>{                    // tile i scales the two axes other than i
+    const a=lev[(i+1)%3].v, b=lev[(i+2)%3].v, v=a.clone().add(b), len=Math.hypot(v.x,v.y), e=c*.085;
+    if(len<.02) v.set(0,-1,v.z); const L=Math.hypot(v.x,v.y), far=c*Math.max(len*FLAT,.23), mid={x:c+v.x/L*far,y:c-v.y/L*far};   // never let it slide under the centre
+    const q=[[-1,-1],[1,-1],[1,1],[-1,1]].map(([m,n])=>({x:mid.x+(a.x*m+b.x*n)*e,y:mid.y-(a.y*m+b.y*n)*e}));
+    return {i,v,len:L,mid,q,show:Math.abs(a.clone().cross(b).z)>.15};
+  });
+  return {g,c,R:c*RING,ax,lev,flat};
+}
+function ring(a,c,R){                            // points of the circle around axis a, in dial space
+  const u=V(0,0,1).cross(a.v); if(u.lengthSq()<1e-6) u.set(1,0,0); u.normalize(); const w=a.v.clone().cross(u), out=[];
+  for(let k=0;k<=64;k++){ const t=k/64*Math.PI*2, p=u.clone().multiplyScalar(Math.cos(t)).addScaledVector(w,Math.sin(t)); const d=a.v.clone().cross(p); out.push({x:c+p.x*R,y:c-p.y*R,z:p.z,tx:d.x,ty:-d.y}); }
+  return out;
+}
+function drawDial(){
+  const {g,c,R,ax,lev,flat}=dialGeo(), x=dctx, d=dial.width/g; x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,g,g);
+  x.lineCap='round'; x.lineJoin='round'; x.textAlign='center'; x.textBaseline='middle'; x.font='600 14px Lexend,system-ui,sans-serif';
+  const disc=(X,Y,r,f)=>{ x.beginPath(); x.arc(X,Y,r,0,7); x.fillStyle=f; x.fill(); };
+  const line=(a,b,w,f)=>{ x.beginPath(); x.moveTo(a.x,a.y); x.lineTo(b.x,b.y); x.lineWidth=w; x.strokeStyle=f; x.stroke(); };
+  disc(c,c,c,'#161616');
+  const h=hold&&hold.g&&hold.h, live=canWork();
+  const hot=(t,i)=>!!h&&h.tool===t&&h.i===i, al=(t,i)=>!live?.35:h&&!hot(t,i)?.3:1;   // while dragging, only the handle in use stays lit
+  x.globalAlpha=al('outer'); x.beginPath(); x.arc(c,c,c-5,0,7); x.lineWidth=hot('outer')?9:6; x.strokeStyle=hot('outer')?'#fff':'#8c8e92'; x.stroke();
+  const segs=[]; ax.forEach(a=>{ const r=ring(a,c,R); for(let k=0;k<64;k++) segs.push({i:a.i,p:r[k],q:r[k+1],z:r[k].z+r[k+1].z}); });
+  segs.sort((m,n)=>m.z-n.z).forEach(s=>{ const f=s.z>-.06, o=hot('rotate',s.i); x.lineCap=f&&al('rotate',s.i)===1?'round':'butt'; x.globalAlpha=al('rotate',s.i)*(f?1:.2); line(s.p,s.q,f?(o?7:4.5):2,HUE[s.i]); });
+  x.lineCap='round'; const mid={x:c,y:c}, items=[{z:0}];
+  lev.forEach(a=>items.push({a,t:'scale',z:a.v.z*NEAR})); ax.forEach(a=>items.push({a,t:'move',z:a.v.z*FAR})); flat.forEach(a=>items.push({a,t:'flat',z:a.v.z*FLAT}));
+  items.sort((m,n)=>m.z-n.z).forEach(({a,t})=>{
+    if(!a){ x.globalAlpha=live&&!h?1:.35; disc(c,c,5,'#f2f2f2'); return; }
+    if(t==='flat'?!a.show:a.len<.3) return;      // pointing at you or edge-on: nothing sensible to drag
+    const o=hot(t,a.i), f=HUE[a.i]; x.globalAlpha=al(t,a.i);
+    if(t==='flat'){ x.beginPath(); a.q.forEach((q,n)=>n?x.lineTo(q.x,q.y):x.moveTo(q.x,q.y)); x.closePath(); x.fillStyle='#161616'; x.fill(); x.lineWidth=o?5:2.5; x.strokeStyle=x.fillStyle=f; const k=x.globalAlpha; x.globalAlpha=k*(o?.9:.4); x.fill(); x.globalAlpha=k; x.stroke(); return; }
+    if(t==='scale'){ const s=o?11:8.5, n=a.near; line(mid,n,4.5,f); x.fillStyle=f; x.beginPath(); if(x.roundRect) x.roundRect(n.x-s,n.y-s,2*s,2*s,4); else x.rect(n.x-s,n.y-s,2*s,2*s); x.fill(); x.lineWidth=2; x.strokeStyle='#161616'; x.stroke(); return; }
+    const s=o?14:12, n=a.far, ux=a.v.x/a.len, uy=-a.v.y/a.len; line(a.rim,n,5,f); x.fillStyle=f;
+    x.beginPath(); x.moveTo(n.x+ux*s*1.5,n.y+uy*s*1.5); x.lineTo(n.x-uy*s*.8+ux*s*.4,n.y+ux*s*.8+uy*s*.4); x.lineTo(n.x+uy*s*.8+ux*s*.4,n.y-ux*s*.8+uy*s*.4); x.closePath(); x.fill();
+    disc(n.x,n.y,s,f); x.fillStyle='#111'; x.fillText(NAME[a.i],n.x,n.y+1);
+  });
+  x.globalAlpha=1;
+}
+function hitDial(px,py){
+  const {c,R,ax,lev,flat}=dialGeo(), off=(q,r)=>Math.hypot(q.x-px,q.y-py)-r, d0=off({x:c,y:c},0);
+  let best=null, m=1e9; const tryIt=(d,h)=>{ if(d<m){ m=d; best=h; } };
+  ax.forEach(a=>{ if(a.len>=.3) tryIt(off(a.far,14),{tool:'move',i:a.i,a}); });
+  lev.forEach(a=>{ if(a.len>=.3) tryIt(off(a.near,10),{tool:'scale',i:a.i,a}); });
+  flat.forEach(a=>{ if(a.show) tryIt(off(a.mid,9),{tool:'flat',i:a.i,a}); });
+  if(m<2) return best;
+  if(d0>c-18) return {tool:'outer'};
+  if(d0<9) return {tool:'mid'};
+  if(m<5) return best;                           // on a handle: it beats any ring passing behind it
+  let r=null, k=15;
+  ax.forEach(a=>ring(a,c,R).forEach(p=>{ if(p.z<-.06) return; const d=off(p,0); if(d<k){ k=d; r={tool:'rotate',i:a.i,a,tx:p.tx,ty:p.ty}; } }));
+  return r&&k<m+4?r:m<14?best:r;
+}
+dial.addEventListener('pointerdown',e=>{
+  if(hold) return; e.preventDefault(); try{ dial.setPointerCapture(e.pointerId); }catch(_){}
+  const b=dial.getBoundingClientRect(), h=hitDial(e.clientX-b.left,e.clientY-b.top);
+  hold={id:e.pointerId,h,x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,cx:b.left+b.width/2,cy:b.top+b.height/2,moved:false,ang:0};
+  if(h&&h.tool!=='mid'&&canWork()){ hold.g=grab(); hold.own=hold.g.own; }
+  wake();
+});
+dial.addEventListener('pointermove',e=>{ if(hold&&e.pointerId===hold.id) drag(e.clientX,e.clientY); });
+function drag(X,Y){
+  const H=hold, h=H.h, dx=X-H.x0, dy=Y-H.y0, sx=X-H.x, sy=Y-H.y;
+  if(!H.moved&&Math.hypot(dx,dy)<(h&&h.tool==='outer'?9:5)) return;
+  if(!H.moved&&H.g&&h.tool==='outer'){           // outer ring: in or out scales, along it turns; the first bit of the drag decides
+    const l=Math.hypot(H.x0-H.cx,H.y0-H.cy)||1; H.ux=(H.x0-H.cx)/l; H.uy=(H.y0-H.cy)/l;
+    H.grow=Math.abs(dx*H.ux+dy*H.uy)>Math.abs(dx*H.uy-dy*H.ux);
+    if(H.grow){ H.x0=X; H.y0=Y; }
+  }
+  const first=!H.moved; H.moved=true; H.x=X; H.y=Y;
+  if(!H.g) return spin(sx,sy);                   // empty part of the dial, or nothing selected: turn the view
+  const c=H.g.c, v=h.a&&h.a.v; let op, txt;
+  if(h.tool==='move'){
+    const amt=(dx*v.x-dy*v.y)/Math.max(.12,v.x*v.x+v.y*v.y)*perPx(c);
+    op={kind:'move',vec:AXES[h.i].clone().multiplyScalar(amt)}; txt='Move '+NAME[h.i]+' '+(amt<0?'−':'+')+Math.abs(amt).toFixed(2);
+  } else if(h.tool==='scale'||h.tool==='flat'||H.grow){
+    const ddx=X-H.x0, ddy=Y-H.y0, out=H.grow?(ddx*H.ux+ddy*H.uy)/100:(ddx*v.x-ddy*v.y)/h.a.len/100, amt=clamp(Math.exp(out),.05,20);
+    op={kind:'scale',s:[0,1,2].map(i=>H.grow||(h.tool==='scale'?i===h.i:i!==h.i)?amt:1)};
+    txt='Scale '+(H.grow?'':[...NAME].filter((_,i)=>op.s[i]!==1).join('')+' ')+'×'+amt.toFixed(2);
+  } else {
+    const byView=h.tool==='outer', vz=byView?1:v.z;
+    if(Math.abs(vz)>.45){ const bx=first?H.x0:X-sx, by=first?H.y0:Y-sy, a=Math.atan2(by-H.cy,bx-H.cx)-Math.atan2(Y-H.cy,X-H.cx); H.ang+=Math.atan2(Math.sin(a),Math.cos(a))*Math.sign(vz); }
+    else H.ang+=(sx*h.tx+sy*h.ty)/(Math.hypot(h.tx,h.ty)||1)/dialGeo().R;
+    const q=Math.PI/4, near=Math.round(H.ang/q)*q, ang=near&&Math.abs(near-H.ang)<.05?near:H.ang;       // light catch every 45°
+    op={kind:'turn',axis:byView?V(0,0,1).applyQuaternion(cam.quaternion):AXES[h.i],amt:ang}; txt='Rotate '+(byView?'':NAME[h.i]+' ')+Math.round(ang*180/Math.PI)+'°';
+  }
+  apply(H.g,op); $('say').textContent=txt;
+}
+let lastT=0;
+function edgePush(t){                            // the dial sits in a corner, so a drag that reaches the screen edge keeps going
+  const dt=Math.min(40,t-lastT); lastT=t; const H=hold; if(!H||!H.g||!H.moved||H.h.tool==='rotate'||(H.h.tool==='outer'&&!H.grow)) return;
+  const E=14, v=.2*dt, px=H.x>W-E&&H.x>H.sx+4?v:H.x<E&&H.x<H.sx-4?-v:0, py=H.y>Ht-E&&H.y>H.sy+4?v:H.y<E&&H.y<H.sy-4?-v:0;
+  if(px||py){ H.x0-=px; H.y0-=py; drag(H.x,H.y); }
+}
+function release(e){
+  if(!hold||e.pointerId!==hold.id) return; const H=hold; hold=null;
+  if(H.g&&H.moved){
+    if(e.type==='pointercancel') H.g.ps.forEach(({p,m,pos})=>{ const b=p.t.base(p.k); p.m.copy(m); p.pos.set(pos); for(let i=0;i<b.length;i++) p.off[i]=pos[i]-b[i]; remesh(p); place(p); });
+    else if(mode!=='add') commit();
+    if(mode==='edit') weigh();
+  } else if(!H.moved&&H.h&&e.type==='pointerup'){
+    if(H.h.tool==='move') look(AXES[H.h.i].clone());                                // tap an arrow: look straight along it
+    else if(H.h.tool==='mid'){ const a=dialGeo().ax.find(a=>a.len<.05); if(a) look(AXES[a.i].clone().multiplyScalar(-Math.sign(a.v.z))); }  // tap the centre there: see the other side
+  }
+  ui();
+}
+function look(v){ fly({ph:clamp(Math.acos(clamp(v.y,-1,1)),.002,Math.PI-.002),th:Math.abs(v.y)>.999?0:Math.atan2(v.x,v.z)}); }
+dial.addEventListener('pointerup',release); dial.addEventListener('pointercancel',release);
+
+/* ---------- interface ---------- */
+const press=(el,on)=>el.setAttribute('aria-pressed',!!on);
+function ui(){
+  const ed=mode==='edit', ad=mode==='add', ps=picked(), n=pointCount(), some=ps.length>0;
+  press($('mObj'),!ed); press($('mEdit'),ed);
+  $('modes').hidden=ad; $('title').hidden=!ad; $('pObj').hidden=mode!=='object'; $('pEdit').hidden=!ed; $('pAdd').hidden=!ad; $('hist').hidden=ad;
+  $('fresh').disabled=ad; $('undo').disabled=at<=0; $('redo').disabled=at>=past.length-1;
+  document.querySelectorAll('.multi').forEach(b=>press(b,multi));
+  $('copy').disabled=$('del').disabled=!some; $('addCube').disabled=$('addCyl').disabled=parts.length>=MAX;
+  press($('soft'),soft); $('softBox').classList.toggle('off',!soft); $('size').disabled=!soft; $('size').value=Math.sqrt((radius-.1)/2.9);
+  press($('mirror'),some&&ps.every(p=>p.esym)); $('all').lastElementChild.textContent=n?'None':'All';
+  if(ad){ $('title').textContent=draft.type==='cube'?'New cube':'New cylinder'; $('amtName').textContent=draft.t.label; $('amt').value=draft.k; press($('pair'),draft.pair); }
+  $('count').textContent=parts.length+' / '+MAX; $('count').hidden=ed;
+  if(!hold) $('say').textContent=note||(ad ? 'Shape it, place it, then tap the check' : ed ? (n?n+(n===1?' point':' points')+' selected':multi?'Circle the points you want':'Tap a point to select it')
+    : some ? (ps.length>1?ps.length+' parts selected':'') : parts.length?(multi?'Tap or circle parts':'Tap a part to select it'):'Add a cube or a cylinder');
+  wake();
+}
+const click=(id,f)=>$(id).addEventListener('click',()=>{ if(!hold) f(); });
+click('undo',()=>step(-1)); click('redo',()=>step(1)); click('mObj',()=>setMode('object')); click('mEdit',()=>setMode('edit'));
+click('addCube',()=>add('cube')); click('addCyl',()=>add('cyl')); click('copy',copy); click('del',remove); click('frame',()=>frame());
+click('ok',()=>settle(true)); click('no',()=>settle(false)); click('pair',()=>setPair(!draft.pair));
+document.querySelectorAll('.multi').forEach(b=>b.addEventListener('click',()=>{ multi=!multi; ui(); }));
+click('soft',()=>{ soft=!soft; weigh(); ui(); });
+click('mirror',()=>{ const ps=picked(), on=!ps.every(p=>p.esym); ps.forEach(p=>p.esym=on); weigh(); commit(); });
+click('all',()=>{ const n=pointCount(); picked().forEach(p=>{ p.sel.clear(); if(!n) for(let i=0;i<p.t.n;i++) p.sel.add(i); }); weigh(); ui(); });
+click('fresh',()=>{ parts.forEach(drop); parts=[]; active=null; mode='object'; dress(); commit(); fly({t:V(0,.8,0),r:9}); tell('Cleared. Undo brings it back.'); });
+$('size').addEventListener('input',e=>{ radius=.1+(+e.target.value)**2*2.9; weigh(); });
+$('amt').addEventListener('input',e=>{ if(draft){ draft.k=+e.target.value; reshape(draft); } });
+addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase(); if(hold) return;
+  if((e.metaKey||e.ctrlKey)&&k==='z'){ e.preventDefault(); step(e.shiftKey?1:-1); return; }
+  if(e.metaKey||e.ctrlKey||e.altKey) return;
+  if(draft){ if(k==='escape') settle(false); if(k==='enter'&&e.target.tagName!=='BUTTON') settle(true); return; }
+  if(k==='e') setMode(mode==='edit'?'object':'edit');
+  if((k==='delete'||k==='backspace')&&mode==='object'&&picked().length) remove();
+});
+addEventListener('resize',size);
+
+/* ---------- starter model ---------- */
+function starter(){
+  const M=(x,y,z,sx,sy,sz,rz=0)=>new THREE.Matrix4().compose(V(x,y,z),new THREE.Quaternion().setFromAxisAngle(V(0,0,1),rz),V(sx,sy,sz)).toArray();
+  const b=SHAPES.cube.base(.5), pear=b.map((v,i)=>i%3===1?0:v*-.3*(b[i-i%3+1]+.5));
+  return JSON.stringify([
+    {id:1,type:'cube',k:.5,sym:'edit',m:M(0,1.1,0,1.15,1.15,.85),off:pear},
+    {id:2,type:'cube',k:.62,sym:'edit',m:M(0,2.2,0,1.35,1.1,1.15)},
+    {id:3,type:'cyl',k:.25,sym:'object',m:M(.72,1.2,0,.32,.85,.32,.55)},
+    {id:4,type:'cyl',k:.1,sym:'object',m:M(.3,.38,0,.4,.6,.4)},
+    {id:5,type:'cube',k:.5,sym:'object',m:M(.32,.13,.12,.46,.26,.68)},
+    {id:6,type:'cyl',k:1,sym:'object',m:M(.42,2.850,0,.46,.6,.3,-.3)},
+    {id:7,type:'cube',k:1,sym:'edit',m:M(0,2.1,.6,.32,.22,.24)}]);
+}
+let first=saved&&saved.model; if(!first) try{ first=localStorage.getItem(KEY); }catch(e){}
+try{ load(first||starter()); }catch(e){ parts=[]; load(starter()); }
+past=[dump()]; at=0;
+if(!first){ only(parts[2]); dress(); }
+if(window.claude&&window.claude.hot&&window.claude.hot.snapshot) window.claude.hot.snapshot(()=>({model:past[at]}));
+ui(); size(); frame(true); $('fail').remove();
+if(document.fonts) document.fonts.ready.then(wake);
+(function tick(t){ requestAnimationFrame(tick); edgePush(t||0); if(dirty){ dirty=false; gl.render(scene,cam); drawDial(); } })();
+}
+
+const boot = d => { try{ start(d||{}); }catch(e){ console.error(e); const f=$('fail'); if(f) f.textContent='This needs 3D graphics (WebGL), which this browser could not start. Try reloading, or another browser.'; } };
+if(window.claude&&window.claude.hot&&window.claude.hot.ready) window.claude.hot.ready(boot); else boot(window.claude&&window.claude.hot&&window.claude.hot.data);
+}
+</script>
+</body>
+</html>
