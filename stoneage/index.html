@@ -282,7 +282,7 @@ function ramp(){
   for(let i=0;i<n;i++){ const c=i/(n-1)*2-1, hard=ease(clamp((c-.12)/.2,0,1))*(.74+.26*clamp((c-.2)/.8,0,1)), soft=Math.pow(clamp((c-.06)/.94,0,1),1.15), v=(hard+soft)/2*255; d.set([v,v,v,255],i*4); }
   const t=new THREE.DataTexture(d,n,1,THREE.RGBAFormat); t.minFilter=t.magFilter=THREE.LinearFilter; t.needsUpdate=true; return t;
 }
-const off1 = {polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}, tones = ramp();
+const off1 = {shadowSide:THREE.FrontSide,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:1}, tones = ramp();
 const clay = new THREE.MeshToonMaterial({gradientMap:tones,...off1});
 const faded = new THREE.MeshToonMaterial({gradientMap:tones,color:0x737373,...off1});
 const xrayMat = new THREE.MeshToonMaterial({gradientMap:tones,transparent:true,opacity:.65,depthTest:false,depthWrite:false});
