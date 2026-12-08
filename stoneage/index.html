@@ -63,7 +63,9 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 .pop button{background:none;height:48px;justify-content:flex-start;gap:12px;padding:0 18px 0 12px;font-size:15px}
 #menu{left:max(12px,calc(50vw - 208px));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px);width:230px;max-height:calc(100% - 90px);overflow-y:auto}
 #name{font:600 16px Lexend,system-ui,sans-serif;color:inherit;background:#000;border:0;border-radius:12px;height:46px;padding:0 12px;margin-bottom:4px;width:100%;user-select:text;-webkit-user-select:text}
-#tips{margin:4px 12px 8px;color:var(--soft);font-size:13px;line-height:1.5}
+#tips,#keys{margin:4px 12px 8px;color:var(--soft);font-size:13px;line-height:1.5}
+#keys{display:none}
+@media(hover:hover) and (pointer:fine){#tips{display:none}#keys{display:block}#menu{width:270px}}
 #fail{position:fixed;inset:0;display:grid;place-items:center;padding:30px;text-align:center;font-size:17px;pointer-events:none}
 @media(max-height:560px){:root{--dial:190px}.end button{height:40px}}
 @media(max-height:560px) and (min-width:640px){#dock{left:auto;width:400px;padding-right:max(12px,env(safe-area-inset-right))}#say{right:400px}#menu{left:auto;right:158px}}   /* a phone on its side: controls right, model left */
@@ -196,6 +198,7 @@ body.paint #say{top:auto;left:72px;right:72px;min-height:37px;bottom:calc(env(sa
   <button id="open"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11z"/></svg>Load a backup</button>
   <button id="wipe"><svg viewBox="0 0 24 24"><path d="M20 4 10.500 13.500M9 12.500c-3 0-4 2-4 4 0 1.500-1 2.500-2 3 4 1 8.500 0 8.500-4 0-1.500-1-3-2.500-3z"/></svg>Remove paint</button>
   <div id="tips">Two-finger tap: undo<br>Three-finger tap: redo<br>In edit, hold, then draw around points<br>In paint, hold the model to pick up a color, hold beside it to paint right through, hold a paint to change it</div>
+  <div id="keys">Undo: ⌘Z, redo: ⇧⌘Z<br>Right-drag: move the view. In paint it turns the model<br>Scroll or pinch: zoom, 0: see it all<br>Right-click a part: more<br>E: edit, P: paint, S: this part alone<br>D: duplicate, Delete: delete<br>In edit, hold, then draw around points. A: all<br>In paint, hold the model to pick up a color, hold beside it to paint right through, hold a paint to change it</div>
 </div>
 <div class="pop" id="part">
   <button id="copy"><svg viewBox="0 0 24 24"><path d="M8 8h12v12H8zM16 8V4H4v12h4"/></svg>Duplicate</button>
@@ -822,13 +825,21 @@ function place(p){
   p.all.forEach(o=>{ o.matrix.copy(o===p.twin||o===p.hull2?f:p.m); o.matrixWorldNeedsUpdate=true; });
   wake();
 }
+/* painting shows no outline, so it never sits next to your colors. The part you switch to lights up for a moment instead */
+const glowMat=new THREE.MeshBasicMaterial({color:'#ffd23f',transparent:true,depthWrite:false}), glow=[0,1].map(()=>{ const o=new THREE.Mesh(new THREE.BufferGeometry(),glowMat); o.matrixAutoUpdate=false; o.frustumCulled=false; o.visible=false; o.renderOrder=2; scene.add(o); return o; }); let glowing=0;
+function flash(){
+  const p=active, id=++glowing, t0=performance.now(); if(!p||mode!=='paint') return;
+  [p.mesh,p.twin].forEach((m,i)=>{ const o=glow[i]; o.geometry=p.geo; o.matrix.copy(m.matrix); o.matrixWorldNeedsUpdate=true; o.visible=m.visible; });
+  const go=()=>{ if(id!==glowing) return; const k=clamp((performance.now()-t0-110)/450,0,1); if(k>=1||active!==p||mode!=='paint'||!parts.includes(p)){ glow.forEach(o=>o.visible=false); return wake(); } glowMat.opacity=.85*(1-k)**1.5; wake(); requestAnimationFrame(go); };
+  go();
+}
 const stage = () => solo&&active?[active]:parts;
 function dress(){                                // everything is there for context unless you ask for one part alone
   if(!active) solo=false; const ed=mode==='edit', pt=mode==='paint';
   for(const p of parts){
     const on=p===active;
     p.lit.color.copy(ed&&!on?DIM:FULL); p.mesh.material=p.twin.material=pt&&!light?p.flat:p.lit; p.ghost.visible=p===draft;
-    p.mesh.visible=!solo||on; p.twin.visible=p.pair&&(solo?on&&!ed:true); p.hull.visible=on&&!ed&&!(pt&&solo); p.hull2.visible=p.hull.visible&&p.pair;
+    p.mesh.visible=!solo||on; p.twin.visible=p.pair&&(solo?on&&!ed:true); p.hull.visible=on&&!ed&&!pt; p.hull2.visible=p.hull.visible&&p.pair;
     p.dots.visible=on&&ed; p.lines.visible=on&&(ed||p===draft); p.lines.renderOrder=p===draft?5:1;
   }
   if(ed) weigh(); else reach.forEach(o=>o.visible=false);
@@ -1108,7 +1119,7 @@ function drawThumb(){                            // the picture on the shelf: th
   const mid=box.getCenter(V()), dir=V(.42,.3,.86).normalize(); c.position.copy(dir); c.lookAt(0,0,0); const q=c.quaternion.clone().invert(); let far=.2;
   for(const v of pts){ const u=v.clone().sub(mid).applyQuaternion(q); far=Math.max(far,Math.max(Math.abs(u.x),Math.abs(u.y))/k/.9+u.z); }
   c.position.copy(dir).multiplyScalar(far).add(mid); c.near=far*.02; c.far=far*3; c.updateProjectionMatrix(); c.updateMatrixWorld();
-  mode='object'; active=null; dress(); shine(c); thumbRT=thumbRT||new THREE.WebGLRenderTarget(N,N); const px=new Uint8Array(N*N*4);
+  mode='object'; active=null; glow.forEach(o=>o.visible=false); dress(); shine(c); thumbRT=thumbRT||new THREE.WebGLRenderTarget(N,N); const px=new Uint8Array(N*N*4);
   gl.setRenderTarget(thumbRT); gl.clear(); gl.render(scene,c); gl.readRenderTargetPixels(thumbRT,0,0,N,N,px); gl.setRenderTarget(null); [mode,active,solo]=was; dress();
   const a=document.createElement('canvas'), b=document.createElement('canvas'); a.width=a.height=N; b.width=b.height=N/2; const x=a.getContext('2d'), im=x.createImageData(N,N), y=b.getContext('2d');
   for(let r=0;r<N;r++) im.data.set(px.subarray((N-1-r)*N*4,(N-r)*N*4),r*N*4); x.putImageData(im,0,0); y.fillStyle='#161616'; y.fillRect(0,0,N/2,N/2); y.imageSmoothingQuality='high'; y.drawImage(a,0,0,N/2,N/2); cur.thumb=b.toDataURL('image/jpeg',.86); return true;
@@ -1313,7 +1324,7 @@ function setMode(m){
   if(draft||hold||m===mode||(m==='edit'&&!active)) return;
   if(m!=='object') home={t:orbit.t.clone(),r:orbit.r}; mode=m; pop=''; note='';
   if(m==='paint'){ prepare(); if(parts.length===1) active=parts[0]; fit(stage()); } else if(m==='edit') into(active); else leave();
-  dress(); ui();
+  dress(); ui(); flash();
 }
 function into(p){ active=p; p.sel.clear(); p.lead=0; fit([p],false); }
 function pullBack(was){ if(was&&!solo&&wide) fly(wide); }   // the part you were looking at alone is no longer selected: step back to where you were
@@ -1321,7 +1332,7 @@ function setSolo(){                              // the magnifying glass: this p
   if(!active||draft) return; solo=!solo;
   if(solo) wide=mode==='edit'?home:{t:orbit.t.clone(),r:orbit.r}; dress();
   if(mode!=='edit'){ if(solo) fit([active]); else if(wide) fly(wide); else fit(parts); }
-  tell(solo?'Only this part':'All parts');
+  tell(solo?'Only this part':'All parts'); if(!solo) flash();
 }
 function fit(list,twins=true){                   // centre these parts and fill the space above the dial
   const q=cam.quaternion, ax=AXES.map(a=>a.clone().applyQuaternion(q)), b=new THREE.Box3(), put=v=>b.expandByPoint(V(...ax.map(a=>a.dot(v))));
@@ -1363,7 +1374,7 @@ function size(){
 }
 
 /* ---------- touch: one surface. A finger on a dial handle works the dial; anywhere else it is the model ---------- */
-const ptr=new Map(); let gest=null, held=0, last={t:0};
+const ptr=new Map(); let gest=null, held=0, last={t:0}, byMouse=false;
 const xy = v => { const q=v.clone().project(cam); return [(q.x+1)/2*W,(1-q.y)/2*Ht,q.z]; };
 const ray = new THREE.Raycaster();
 function cast(x,y){ scene.updateMatrixWorld(); ray.setFromCamera({x:x/W*2-1,y:1-y/Ht*2},cam); return ray.intersectObjects(shown())[0]; }
@@ -1373,10 +1384,10 @@ function pickPart(x,y){
   return p;
 }
 function tap(x,y){
-  const twice=performance.now()-last.t<340&&Math.hypot(x-last.x,y-last.y)<28, was=last; last={t:performance.now(),x,y};
+  const twice=performance.now()-last.t<(byMouse?500:340)&&Math.hypot(x-last.x,y-last.y)<28, was=last; last={t:performance.now(),x,y};
   if(draft) return;
   if(mode==='object'){
-    const p=pickPart(x,y), was=solo; last.p=p; active=p; dress(); ui(); pullBack(was);
+    const p=pickPart(x,y), alone=solo; last.p=p; active=p; dress(); ui(); pullBack(alone);
     if(p&&twice&&was.p===p){ last={t:0}; setMode('edit'); }
     return;
   }
@@ -1413,7 +1424,7 @@ for(const t of ['touchstart','touchend','touchcancel']) document.addEventListene
 view.addEventListener('lostpointercapture',e=>{ if(ptr.has(e.pointerId)) letGo(); });
 addEventListener('blur',letGo); addEventListener('pagehide',letGo); document.addEventListener('visibilitychange',()=>{ if(document.hidden) letGo(); });
 view.addEventListener('pointerdown',e=>{
-  const pen=e.pointerType==='pen'; if(mode==='paint'){ if(pen){ penSeen=true; letGo(); penId=e.pointerId; } else if(penId!==-1) return; }   // a hand resting beside the pencil does nothing
+  byMouse=e.pointerType==='mouse'; const pen=e.pointerType==='pen'; if(mode==='paint'){ if(pen){ penSeen=true; letGo(); penId=e.pointerId; } else if(penId!==-1) return; }   // a hand resting beside the pencil does nothing
   if((e.isPrimary||(e.pointerType==='touch'&&fingers===0))&&!pen) letGo();                       // the only finger on the glass: any other we remember is gone
   if(document.activeElement&&document.activeElement!==document.body) document.activeElement.blur();
   if(pop){ show(''); return; }
@@ -1439,7 +1450,7 @@ view.addEventListener('pointermove',e=>{
   if(hold&&e.pointerId===hold.id) return drag(e.clientX,e.clientY);
   const p=ptr.get(e.pointerId); if(!p||!gest) return;
   const dx=e.clientX-p.x, dy=e.clientY-p.y;
-  if(gest.kind==='wait'){ if(Math.hypot(e.clientX-gest.x,e.clientY-gest.y)<(gest.slack||8)) return; clearTimeout(held); gest.kind=gest.pan&&!(gest.right&&gest.then)?'pan':gest.then||'orbit'; if(gest.kind==='draw'){ addPoint(gest.x,gest.y); if(!active){ active=near(gest.x,gest.y).object.userData.p; dress(); ui(); } } }   // nothing selected yet: the part you start on is the one you mean
+  if(gest.kind==='wait'){ if(Math.hypot(e.clientX-gest.x,e.clientY-gest.y)<(gest.slack||8)) return; clearTimeout(held); gest.kind=gest.pan&&!(gest.right&&gest.then)?'pan':gest.then||'orbit'; if(gest.kind==='draw'){ addPoint(gest.x,gest.y); if(!active){ active=near(gest.x,gest.y).object.userData.p; dress(); ui(); flash(); } } }   // nothing selected yet: the part you start on is the one you mean
   p.x=e.clientX; p.y=e.clientY;
   if(gest.kind==='draw'){ const l=e.getCoalescedEvents?e.getCoalescedEvents():[]; if(l.length>1) l.forEach(c=>addPoint(c.clientX,c.clientY)); else addPoint(p.x,p.y); drawInk(); }
   if(gest.kind==='pick') pickUp(p.x,p.y);
@@ -1458,7 +1469,7 @@ function lift(e){
   if(mode==='paint'&&g.kind!=='many'){
     gest=null; if(!ok) return stopDrawing();
     if(g.kind==='draw') closeLoop(); else if(g.kind==='orbit') square(); else if(g.kind==='pick'){ $('loupe').hidden=true; if(sampled){ working=sampled; setTool('paint'); } }
-    else if(g.kind==='wait'&&!g.pan){ const h=cast(g.x,g.y), twice=performance.now()-last.t<350&&Math.hypot(g.x-last.x,g.y-last.y)<40; last=h||twice?{t:0}:{t:performance.now(),x:g.x,y:g.y}; if(h&&h.object.userData.p===active) coat(h); else if(h){ active=h.object.userData.p; note=''; dress(); ui(); } else if(twice) fit(stage()); }   // tap twice beside the model: all of it again
+    else if(g.kind==='wait'&&!g.pan){ const h=cast(g.x,g.y), twice=performance.now()-last.t<(byMouse?500:350)&&Math.hypot(g.x-last.x,g.y-last.y)<40; last=h||twice?{t:0}:{t:performance.now(),x:g.x,y:g.y}; if(h&&h.object.userData.p===active) coat(h); else if(h){ active=h.object.userData.p; note=''; dress(); ui(); flash(); } else if(twice) fit(stage()); }   // tap twice beside the model: all of it again
     return;
   }
   if(g.kind==='wait'&&ok){ gest=null; if(g.right) hold4more(g.x,g.y); else if(!g.pan) tap(g.x,g.y); }
@@ -1466,16 +1477,17 @@ function lift(e){
   if(g.kind==='many'&&ok&&!g.moved&&performance.now()-g.t<420){ if(g.n===2) step(-1); if(g.n===3) step(1); }
 }
 view.addEventListener('pointerup',lift); view.addEventListener('pointercancel',lift);
-view.addEventListener('wheel',e=>{ e.preventDefault(); zoom(Math.exp(clamp(e.deltaY,-80,80)*.003)); },{passive:false});
+view.addEventListener('wheel',e=>{ e.preventDefault(); zoom(Math.exp(clamp(e.deltaY*(e.deltaMode===1?20:1),-80,80)*(e.ctrlKey?.01:.003))); },{passive:false});   // a pinch on a trackpad arrives as a small scroll with ctrl
 document.addEventListener('contextmenu',e=>{ if(e.target.id!=='name') e.preventDefault(); });
-document.addEventListener('gesturestart',e=>e.preventDefault());
+let pinch=1; document.addEventListener('gesturestart',e=>{ e.preventDefault(); pinch=1; });   // Safari on a Mac says it this way. On a phone the fingers themselves do it
+document.addEventListener('gesturechange',e=>{ e.preventDefault(); if(fingers>0||ptr.size||!(e.scale>0)||e.target!==view) return; zoom(pinch/e.scale); pinch=e.scale; });
 
 /* ---------- painting, the way Lasso does it: draw a loop, everything you can see inside it takes the colour ---------- */
 const ink=$('ink'), ictx=ink.getContext('2d'), loop=[], CLOSE=26, HOLD=380, PURE=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
 let through=false;                               // a loop that goes right through: front and back, seen or not
 let tool='paint', working=PURE[0], light=true, mirror=true, sampled=null, penSeen=false, penId=-1, hint=0;
 try{ hint=+localStorage.getItem(KEY+'-hint')||0; }catch(e){}
-const HINTS=['Draw a shape on the outlined part','Tap it to coat it, tap another to switch','Press your color to mix','Hold beside the model, then draw, to paint right through'];
+const HINTS=['Draw a shape on the selected part','Tap it to coat it, tap another to switch','Press your color to mix','Hold beside the model, then draw, to paint right through'];
 function learned(n){ if(hint>>n&1) return; hint|=1<<n; try{ localStorage.setItem(KEY+'-hint',hint); }catch(e){} ui(); }
 /* a picture of how far away each spot on screen is. Paint only lands where nothing is in front */
 const depthMat=new THREE.ShaderMaterial({side:THREE.DoubleSide,blending:THREE.NoBlending,uniforms:{lo:{value:0},hi:{value:1}},
@@ -1494,10 +1506,10 @@ function markLoop(){                             // every pixel of paint on the 
   const L=loop.map((v,i)=>i%2?(Ht-v)/Ht*RH:v/W*RW), X=L.filter((_,i)=>!(i%2)), Y=L.filter((_,i)=>i%2), small=a=>a.reduce((m,v)=>Math.min(m,v),1e9), big=a=>a.reduce((m,v)=>Math.max(m,v),-1e9);
   const x0=clamp(Math.floor(small(X))-2,0,RW), x1=clamp(Math.ceil(big(X))+2,0,RW), y0=clamp(Math.floor(small(Y))-2,0,RH), y1=clamp(Math.ceil(big(Y))+2,0,RH), w=x1-x0, h=y1-y0; if(w<1||h<1||!active) return out;
   const mask=new Uint8Array(w*h), far=new Float32Array(w*h), raw=new Uint8Array(through?0:w*h*4);
-  if(!through){ const marks=[active.hull,active.hull2], on=marks.map(o=>o.visible); marks.forEach(o=>o.visible=false);
+  if(!through){ glow.forEach(o=>o.visible=false);
   depthRT.setSize(RW,RH); depthMat.uniforms.lo.value=lo; depthMat.uniforms.hi.value=hi;
   gl.shadowMap.autoUpdate=false; scene.overrideMaterial=depthMat; gl.setRenderTarget(depthRT); gl.clear(); gl.render(scene,cam); scene.overrideMaterial=null;
-  gl.readRenderTargetPixels(depthRT,x0,y0,w,h,raw); gl.setRenderTarget(null); gl.shadowMap.autoUpdate=true; marks.forEach((o,i)=>o.visible=on[i]); }
+  gl.readRenderTargetPixels(depthRT,x0,y0,w,h,raw); gl.setRenderTarget(null); gl.shadowMap.autoUpdate=true; }
   fillLoop(L,RH,(y,a,c)=>{ if(y>=y0&&y<y1){ a=Math.max(a,x0); c=Math.min(c,x1); if(c>a) mask.fill(1,(y-y0)*w+a-x0,(y-y0)*w+c-x0); } });
   if(!through) for(let i=0,o=0;i<far.length;i++,o+=4) far[i]=raw[o+3]?lo+(hi-lo)*(raw[o]+raw[o+1]/255+raw[o+2]/65025)/255:-1;
   const M=new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements, e1=V(), e2=V();
@@ -1525,7 +1537,7 @@ function lay1(marks,id){                         // put one recipe on everything
   if(any) commit(); return any;
 }
 function closeLoop(){
-  const real1=loop.length>=6, deep=through, marks=real1?markLoop():new Map(); stopDrawing(); if(!marks.size) return real1&&tell(active?'Only the outlined part takes paint. Tap another to switch':'Tap a part first');
+  const real1=loop.length>=6, deep=through, marks=real1?markLoop():new Map(); stopDrawing(); if(!marks.size) { if(real1){ flash(); tell(active?'Only this part takes paint. Tap another to switch':'Tap a part first'); } return; }
   if(tool==='paint'){ lay1(marks,recipeId(working)); return learned(deep?3:0); }
   const n=new Map(), s=[0,0,0,0]; let all=0;     // average the paint inside; bare stone does not count
   marks.forEach((m,p)=>{ const {ids}=p.paint.img; for(let i=0;i<m.length;i++) if(m[i]&&ids[i]) n.set(ids[i],(n.get(ids[i])||0)+1); });
@@ -1691,6 +1703,8 @@ for(const i of [1,0]) for(const e of ENDS){
 }
 const press=(el,on)=>el.setAttribute('aria-pressed',!!on), vis=(id,on)=>$(id).hidden=!on;
 const AXPIC=['m13 3.500 7.500 5-2 9L10 20.500 3.500 15l2-9zM5.500 6l7 5.500 8-3M12.500 11.500 10 20.500','M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18'];
+const MOUSE=matchMedia('(hover:hover) and (pointer:fine)'), words=t=>MOUSE.matches?t.replace(/\b([Tt])ap\b/g,(_,c)=>c==='T'?'Click':'click'):t;   // say it the way it is done here
+if(!/Mac|iP/.test(navigator.platform)) $('keys').innerHTML=$('keys').innerHTML.replace('⇧⌘Z','Ctrl+Y').replace('⌘Z','Ctrl+Z');
 function ui(){
   const pt=mode==='paint', ob=mode==='object', ed=mode==='edit', ad=mode==='add', cyl=ad&&draft.type==='cyl', n=ed?active.sel.size:0;
   document.body.classList.toggle('paint',pt); vis('swatches',pt); vis('tools',pt); vis('toPaint',ob&&pop!=='add'&&parts.length>0); vis('wipe',ob&&painted()); press($('light'),light); press($('mirror'),mirror); vis('solo',!pt&&!ad&&!!active); vis('solo2',pt&&!!active); press($('solo'),solo); press($('solo2'),solo);
@@ -1705,7 +1719,7 @@ function ui(){
     document.querySelectorAll('[data-sym]').forEach(b=>press(b,b.dataset.sym===(draft.pair?'pair':draft.esym?'self':'none')));
     if(cyl) document.querySelectorAll('.end button').forEach(b=>press(b,b.dataset.e===(b.parentNode.dataset.end==='1'?draft.t.hi:draft.t.lo)));
   }
-  if(!hold||!hold.moved) $('say').textContent=note||(pt?!active?'Tap a part to paint it':HINTS.find((_,i)=>!(hint>>i&1))||'':pop==='add'?parts.length+' of '+MAX+' parts used':ad?(cyl?'New cylinder':'New cube'):ed?(n?'':'Tap points, or hold and draw around them'):active?'Double tap to edit, hold for more':parts.length?'Tap a part':'');
+  if(!hold||!hold.moved) $('say').textContent=words(note||(pt?!active?'Tap a part to paint it':HINTS.find((_,i)=>!(hint>>i&1))||'':pop==='add'?parts.length+' of '+MAX+' parts used':ad?(cyl?'New cylinder':'New cube'):ed?(n?'':'Tap points, or hold and draw around them'):active?'Double tap to edit, hold for more':parts.length?'Tap a part':''));
   wake();
 }
 const click=(id,f)=>$(id).addEventListener('click',()=>{ letGo(); f(); });   // a button always works, whatever the dial thinks is going on
@@ -1748,12 +1762,13 @@ $('size').addEventListener('input',e=>{ softness=+e.target.value; weigh(); });
 $('amt').addEventListener('input',e=>{ if(!draft) return; let v=+e.target.value; if(draft.type==='cyl'&&Math.abs(v)<.06) v=0; draft.k=v; draft.type==='cyl'?fitDraft():reshape(draft); });
 addEventListener('keydown',e=>{
   const k=e.key.toLowerCase(), sheet=document.querySelector('.sheet')||$('lib'); if($('ask')) return; if(sheet){ if(k==='escape') sheet.remove(); return; } if(hold||e.target.id==='name') return;
-  if((e.metaKey||e.ctrlKey)&&k==='z'){ e.preventDefault(); step(e.shiftKey?1:-1); return; }
+  if((e.metaKey||e.ctrlKey)&&(k==='z'||k==='y')){ e.preventDefault(); step(e.shiftKey||k==='y'?1:-1); return; }
   if(e.metaKey||e.ctrlKey||e.altKey) return;
   if(k==='escape'&&pop) return show('');
   if(draft){ if(k==='escape') settle(false); if(k==='enter'&&e.target.tagName!=='BUTTON') settle(true); return; }
   if(mode==='paint'){ if(k==='escape') setMode('object'); else if(k==='x') setTool(tool==='paint'?'mix':'paint'); else if(k==='l') $('light').click(); else if(k==='s') setSolo(); else if(k==='r') $('mirror').click(); else if(k>='1'&&k<='4') pickTube(+k-1); else if(k==='0') fit(stage()); return; }
-  if(k==='s') return setSolo();
+  if(k==='s') return setSolo(); if(k==='0') return mode==='edit'?fit([active],false):fit(stage());
+  if(k==='a'&&mode==='edit') return $('all').click(); if(k==='d'&&mode==='object') return copy();
   if(k==='p'&&parts.length) return setMode('paint');
   if(k==='e') setMode(mode==='edit'?'object':'edit'); if(k==='escape'&&mode==='edit') setMode('object');
   if((k==='delete'||k==='backspace')&&mode==='object') remove();
