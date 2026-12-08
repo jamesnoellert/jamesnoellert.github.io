@@ -16,7 +16,7 @@
    PICTURE the model itself; everything else is a gesture or stays out of the way
    COLOUR black, near-black greys, warm grey stone; yellow for what is selected or reached; red/green/blue only for axes
    TYPE Lexend
-   LAYOUT one button top left, dial bottom centre, one row under it */
+   LAYOUT everything under your thumbs: dial bottom centre, one row under it, menu or back on the left, add on the right */
 :root{color-scheme:dark;--deep:#161616;--key:#262626;--ink:#f2f2f2;--soft:#a3a3a3;--hot:#ffd23f;--hotink:#2b2200;--dial:min(60vw,232px)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
@@ -24,15 +24,14 @@ html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;backgrou
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;background:#000}
 button{font:inherit;color:inherit;border:0;background:var(--key);border-radius:14px;cursor:pointer;touch-action:manipulation;display:flex;align-items:center;justify-content:center;gap:8px;padding:0}
 @media(hover:hover){button:hover{background:#333}}
-button:active{transform:scale(.95)}
+button:active{filter:brightness(1.4)}   /* never shrink: a finger on the edge would miss */
 button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
 button[aria-pressed=true],#ok{background:var(--hot);color:var(--hotink)}
 svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linejoin:round;stroke-linecap:round;flex:none}
-.sq{width:46px;height:46px;flex:none}
-#top{position:fixed;top:0;left:0;right:0;display:flex;align-items:center;gap:10px;padding:max(10px,env(safe-area-inset-top)) 12px 0;pointer-events:none}
-#top button{pointer-events:auto}
-#say{flex:1;text-align:center;color:var(--soft);text-shadow:0 0 5px #000,0 0 5px #000;font-variant-numeric:tabular-nums;text-wrap:balance}
-#gap{width:46px;flex:none}
+.sq{width:50px;height:50px;flex:none}
+.sq,.mid>button{position:relative}
+.sq::after,.mid>button::after{content:"";position:absolute;inset:-4px}   /* a little more room than you see */
+#say{position:fixed;top:max(14px,env(safe-area-inset-top));left:20px;right:20px;pointer-events:none;text-align:center;color:var(--soft);text-shadow:0 0 5px #000,0 0 5px #000;font-variant-numeric:tabular-nums;text-wrap:balance}
 #dock{position:fixed;left:0;right:0;bottom:0;margin:auto;max-width:440px;padding:0 12px max(12px,env(safe-area-inset-bottom));pointer-events:none}
 #deck{position:relative;display:flex;justify-content:space-between;align-items:center;height:var(--dial);margin-bottom:8px}
 #dial{position:absolute;left:50%;top:0;margin-left:calc(var(--dial)/-2);width:var(--dial);height:var(--dial);display:block}
@@ -40,11 +39,16 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 .end{display:grid;gap:5px;pointer-events:auto;text-align:center;font-size:13px;position:relative}
 .end button{width:46px;height:46px}
 .row{display:flex;gap:8px;height:50px;justify-content:center}
-.row>*{pointer-events:auto}
-.row button{height:50px;padding:0 20px;font-size:15px}
+.row>*,.mid>*{pointer-events:auto}
+.row button{height:50px;padding:0 14px;font-size:15px}
+.row .sq{padding:0}
+.mid{flex:1;display:flex;gap:8px;justify-content:center;pointer-events:none!important}
+#rAdd{margin-bottom:8px}
+#plus svg{transition:transform .15s}
+#plus[aria-expanded=true] svg{transform:rotate(45deg)}
 .seg{display:flex;gap:3px;background:var(--deep);border-radius:16px;padding:3px;flex:none}
-.seg button{height:44px;width:44px;padding:0;background:none}
-.seg button[aria-pressed=true]{background:var(--hot)}
+.row .seg button{height:44px;width:44px;padding:0;background:none}
+.row .seg button[aria-pressed=true]{background:var(--hot)}
 .sl{flex:1;display:flex;align-items:center;gap:12px;background:var(--deep);border-radius:14px;padding:0 14px}
 .sl.off{opacity:.35}
 input[type=range]{flex:1;width:100%;appearance:none;-webkit-appearance:none;height:46px;margin:0;background:none;touch-action:none}
@@ -54,11 +58,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;heigh
 input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:#d7d9db;border:0}
 .pop{position:fixed;background:#1c1c1c;border-radius:18px;padding:6px;display:grid;gap:2px}
 .pop button{background:none;height:48px;justify-content:flex-start;gap:12px;padding:0 18px 0 12px;font-size:15px}
-#menu{left:12px;top:calc(max(10px,env(safe-area-inset-top)) + 54px);width:230px}
+#menu{left:max(12px,calc(50vw - 208px));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px);width:230px;max-height:calc(100% - 90px);overflow-y:auto}
 #name{font:600 16px Lexend,system-ui,sans-serif;color:inherit;background:#000;border:0;border-radius:12px;height:46px;padding:0 12px;margin-bottom:4px;width:100%;user-select:text;-webkit-user-select:text}
 #tips{margin:4px 12px 8px;color:var(--soft);font-size:13px;line-height:1.5}
 #fail{position:fixed;inset:0;display:grid;place-items:center;padding:30px;text-align:center;font-size:17px;pointer-events:none}
 @media(max-height:560px){:root{--dial:190px}.end button{height:40px}}
+@media(max-height:560px) and (min-width:640px){#dock{left:auto;width:400px;padding-right:max(12px,env(safe-area-inset-right))}#say{right:400px}#menu{left:auto;right:158px}}   /* a phone on its side: controls right, model left */
 </style>
 </head>
 <body>
@@ -66,21 +71,6 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 <div id="fail">Stone Age</div>
 
 <div id="dock">
-  <div id="deck">
-    <canvas id="dial" aria-hidden="true"></canvas>
-    <button class="sq" id="axes"><svg viewBox="0 0 24 24"><path id="axPic"/></svg></button>
-    <div class="end" id="endHi" data-end="1" role="group" aria-label="Top end"><span>Top</span></div>
-    <div class="end" id="endLo" data-end="0" role="group" aria-label="Bottom end"><span>Bottom</span></div>
-  </div>
-  <div class="row" id="rObj">
-    <button id="plus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>Add</button>
-    <button id="addCube"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Cube</button>
-    <button id="addCyl"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.700 3 3 7 3s7-1.300 7-3V6"/></svg>Cylinder</button>
-  </div>
-  <div class="row" id="rEdit">
-    <button id="all">All</button>
-    <div class="sl"><label for="size">Soft</label><input id="size" type="range" min="0" max="1" step="0.01"></div>
-  </div>
   <div class="row" id="rAdd">
     <div class="sl" id="amtBox"><label for="amt" id="amtName">Round</label><input id="amt" type="range" step="0.01"></div>
     <div class="seg" role="group" aria-label="Symmetry">
@@ -89,16 +79,30 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
       <button data-sym="pair" aria-label="A mirrored pair"><svg viewBox="0 0 24 24"><path d="M9 6v12H3zM15 6v12h6z"/><path stroke-dasharray="2 3" d="M12 3v18"/></svg></button>
     </div>
   </div>
+  <div id="deck">
+    <canvas id="dial" aria-hidden="true"></canvas>
+    <button class="sq" id="axes"><svg viewBox="0 0 24 24"><path id="axPic"/></svg></button>
+    <div class="end" id="endHi" data-end="1" role="group" aria-label="Top end"><span>Top</span></div>
+    <div class="end" id="endLo" data-end="0" role="group" aria-label="Bottom end"><span>Bottom</span></div>
+  </div>
+  <div class="row" id="base">
+    <button class="sq" id="bMenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path style="fill:currentColor;stroke:none" d="M12 7.500 21 16.500H17.900L12 10.600 6.100 16.500H3z"/></svg></button>
+    <button class="sq" id="back" aria-label="Back to the whole model"><svg viewBox="0 0 24 24"><path d="M11 5l-7 7 7 7M4 12h16"/></svg></button>
+    <button class="sq" id="no" aria-label="Cancel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <div class="mid" id="rObj">
+      <button id="addCube"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Cube</button>
+      <button id="addCyl"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.700 3 3 7 3s7-1.300 7-3V6"/></svg>Cylinder</button>
+    </div>
+    <div class="mid" id="rEdit">
+      <button id="all">All</button>
+      <div class="sl"><label for="size">Soft</label><input id="size" type="range" min="0" max="1" step="0.01"></div>
+    </div>
+    <button class="sq" id="plus" aria-label="Add a part"><svg viewBox="0 0 24 24"><path stroke-width="2.4" d="M12 4v16M4 12h16"/></svg></button>
+    <button class="sq" id="ok" aria-label="Place this part"><svg viewBox="0 0 24 24"><path stroke-width="3" d="m4 13 5 5L20 6"/></svg></button>
+  </div>
 </div>
 
-<div id="top">
-  <button class="sq" id="bMenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-  <button class="sq" id="back" aria-label="Back to the whole model"><svg viewBox="0 0 24 24"><path d="M11 5l-7 7 7 7M4 12h16"/></svg></button>
-  <button class="sq" id="no" aria-label="Cancel"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
-  <div id="say" role="status"></div>
-  <div id="gap"></div>
-  <button class="sq" id="ok" aria-label="Place this part"><svg viewBox="0 0 24 24"><path stroke-width="3" d="m4 13 5 5L20 6"/></svg></button>
-</div>
+<div id="say" role="status"></div>
 
 <div class="pop" id="menu">
   <input id="name" aria-label="Model name" maxlength="40" spellcheck="false" autocomplete="off">
@@ -106,6 +110,7 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
   <button id="open"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11z"/></svg>Load</button>
   <button id="save"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></svg>Save</button>
   <button id="export"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Export 3D file</button>
+  <button id="paint"><svg viewBox="0 0 24 24"><path d="M20 4 10.500 13.500M9 12.500c-3 0-4 2-4 4 0 1.500-1 2.500-2 3 4 1 8.500 0 8.500-4 0-1.500-1-3-2.500-3z"/></svg>Paint</button>
   <div id="tips">Two-finger tap: undo<br>Three-finger tap: redo</div>
 </div>
 <div class="pop" id="part">
@@ -549,12 +554,13 @@ function layout(){                               // unwrap every part at true si
   all.forEach((b,i)=>{ const o=spots[i], uv=b.uv.map(([x,y])=>o.turn?[o.x+(b.h-y)*s,o.y+x*s]:[o.x+x*s,o.y+y*s]); for(const f of b.c.faces) out.get(b.p)[f.n]=f.c.map(j=>uv[j]); });
   return out;
 }
-function obj(){
+function obj(ids){                              // ids: name parts by their lasting number, so paint can follow a part when the model changes
   const uv=layout(), L=['# Stone Age'], f5=x=>(Math.round(x*1e5)/1e5||0).toString(); let v0=1,t0=1,n0=1;
   parts.forEach((p,n)=>{
     for(const twin of p.pair?[false,true]:[false]){
       const m=twin?new THREE.Matrix4().multiplyMatrices(FLIP,p.m):p.m, nm=new THREE.Matrix3().getNormalMatrix(m), back=m.determinant()<0;
-      L.push('o '+(p.type==='cube'?'Cube':'Cylinder')+'_'+String(n+1).padStart(2,'0')+(p.pair?(m.elements[12]<0?'_R':'_L'):''));
+      L.push('o '+(p.type==='cube'?'Cube':'Cylinder')+'_'+String(ids?p.id:n+1).padStart(2,'0')+(p.pair?(m.elements[12]<0?'_R':'_L'):''));
+      if(ids) L.push('# frame '+m.elements.map(x=>+x.toFixed(6)).join(' '));
       real(p.pos,m).forEach(v=>L.push('v '+[v.x,v.y,v.z].map(f5).join(' ')));
       const F=[]; let c=0;
       p.t.faces.forEach((f,i)=>{
@@ -609,8 +615,8 @@ function fit(list,twins=true){                   // centre these parts and fill 
   const q=cam.quaternion, ax=AXES.map(a=>a.clone().applyQuaternion(q)), b=new THREE.Box3(), put=v=>b.expandByPoint(V(...ax.map(a=>a.dot(v))));
   list.forEach(p=>real(p.pos,p.m).forEach(v=>{ put(v); if(p.pair&&twins) put(v.setX(-v.x)); }));
   if(b.isEmpty()) return fly({t:V(0,.8,0),r:9});
-  const s=b.getSize(V()).multiplyScalar(.5), c=b.getCenter(V()), k=Math.tan(cam.fov*Math.PI/360), room=clamp((Ht-$('dock').offsetHeight-76)/Ht,.25,.9);
-  fly({t:V().addScaledVector(ax[0],c.x).addScaledVector(ax[1],c.y).addScaledVector(ax[2],c.z), r:clamp(Math.max(s.y/k/room,s.x/k/cam.aspect/.86,s.z/k/cam.aspect/.95)+s.z*.8,.3,40)});
+  const s=b.getSize(V()).multiplyScalar(.5), c=b.getCenter(V()), k=Math.tan(cam.fov*Math.PI/360), room=clamp((Ht-(side()?0:$('dock').offsetHeight)-60)/Ht,.25,.9), wide=1-side()/W;
+  fly({t:V().addScaledVector(ax[0],c.x).addScaledVector(ax[1],c.y).addScaledVector(ax[2],c.z), r:clamp(Math.max(s.y/k/room,s.x/k/cam.aspect/wide/.86,s.z/k/cam.aspect/wide/.95)+s.z*.8,.3,40)});
 }
 
 /* ---------- camera ---------- */
@@ -632,10 +638,11 @@ function spin(dx,dy){ flight++; orbit.th-=dx*.009; orbit.ph=clamp(orbit.ph-dy*.0
 const perPx = c => 2*Math.tan(cam.fov*Math.PI/360)*Math.max(.05,c.clone().sub(cam.position).dot(cam.getWorldDirection(V())))/Ht;
 function pan(dx,dy){ flight++; const k=perPx(orbit.t); orbit.t.add(V(-dx*k,dy*k,0).applyQuaternion(cam.quaternion)); aim(); }
 function zoom(f){ flight++; orbit.r=clamp(orbit.r*f,.3,40); aim(); }
+const side = () => innerHeight<=560&&innerWidth>=640?400:0;   // how much of the width the controls take when they sit beside the model
 function size(){
   W=innerWidth; Ht=innerHeight; const d=Math.min(devicePixelRatio||1,2.5);
   gl.setPixelRatio(d); gl.setSize(W,Ht,false); uni.res.value.set(W,Ht); uni.dpr.value=d;
-  cam.aspect=W/Ht; cam.setViewOffset(W,Ht,0,($('dock').offsetHeight-64)/2,W,Ht);
+  cam.aspect=W/Ht; const sd=side(); cam.setViewOffset(W,Ht,sd/2,sd?-12:($('deck').offsetHeight+$('base').offsetHeight+20-40)/2,W,Ht);
   dial.width=dial.height=Math.round(dial.clientWidth*d); aim();
 }
 
@@ -680,7 +687,14 @@ function hold4more(x,y){
   if(navigator.vibrate) navigator.vibrate(12);
 }
 const hub = () => { const a=[...ptr.values()], n=a.length, x=sum(a.map(p=>p.x))/n, y=sum(a.map(p=>p.y))/n; return {x,y,d:sum(a.map(p=>Math.hypot(p.x-x,p.y-y)))/n*2||1}; };
+function letGo(){                                // a phone can take a finger away without saying so (a swipe home, a notification). Keep what it did and start clean, or everything waits for it forever
+  clearTimeout(held); ptr.clear(); gest=null; const H=hold; hold=null; if(!H) return; wake();
+  if(H.moved){ if(mode!=='add') commit(); if(mode==='edit') weigh(); }
+}
+view.addEventListener('lostpointercapture',e=>{ if(ptr.has(e.pointerId)) letGo(); });
+addEventListener('blur',letGo); addEventListener('pagehide',letGo); document.addEventListener('visibilitychange',()=>{ if(document.hidden) letGo(); });
 view.addEventListener('pointerdown',e=>{
+  if(e.isPrimary) letGo();                       // the only finger on the glass: any other we remember is gone
   if(document.activeElement&&document.activeElement!==document.body) document.activeElement.blur();
   if(pop){ show(''); return; }
   try{ view.setPointerCapture(e.pointerId); }catch(_){}
@@ -746,29 +760,29 @@ function drawDial(){
   const live=canWork(); dial.style.visibility=live?'':'hidden'; $('axes').hidden=!live||mode==='add'; if(!live) return;
   const {g,c,R,ax}=dialGeo(), x=dctx, d=dial.width/g; x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,g,g); x.lineCap=x.lineJoin='round';
   const h=hold&&hold.g&&hold.h, hot=(t,i)=>!!h&&h.tool===t&&h.i===i, al=(t,i)=>h&&!hot(t,i)?.14:1;   // while dragging, only the handle in use stays lit
-  const ink=(i,a=1)=>`rgba(${HUE[i]},${a})`, dark=a=>`rgba(0,0,0,${.5*a})`;
-  const trace=(pts,w,f,fill)=>{ for(const [k,s] of [[w+2,dark(1)],[w,f]]){ x.beginPath(); pts.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)); if(fill) x.closePath(); x.lineWidth=k; x.strokeStyle=s; x.stroke(); } if(fill){ x.fillStyle=f; x.fill(); } };
-  const blob=(X,Y,r,f)=>{ x.beginPath(); x.arc(X,Y,r+1,0,7); x.fillStyle=dark(1); x.fill(); x.beginPath(); x.arc(X,Y,r,0,7); x.fillStyle=f; x.fill(); };
+  const ink=(i,a=1)=>`rgba(${HUE[i]},${a})`;
+  const trace=(pts,w,f,fill)=>{ x.beginPath(); pts.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)); if(fill) x.closePath(); x.lineWidth=w; x.strokeStyle=f; x.stroke(); if(fill){ x.fillStyle=f; x.fill(); } };
+  const blob=(X,Y,r,f)=>{ x.beginPath(); x.arc(X,Y,r,0,7); x.fillStyle=f; x.fill(); };
   for(const front of [false,true]) ax.forEach(a=>{   // every ring faint first, then the near sides solid on top. A ring is flat, so its depth changes evenly across the screen: one gradient fades it
     if(!a.ring.length) return;
     const sw=col=>{ if(!front) return col(.5); if(a.len<.02||Math.abs(a.v.z)<.004) return col(1);
       const ux=a.v.x/a.len, uy=-a.v.y/a.len, k=-a.v.z/a.len*R, G=x.createLinearGradient(c+ux*k*BACK,c+uy*k*BACK,c+ux*k*NEAR,c+uy*k*NEAR);
       for(let n=0;n<=6;n++){ const t=n/6; G.addColorStop(t,col(t*t*(3-2*t))); } return G; };
-    x.globalAlpha=al('rotate',a.i); const w=hot('rotate',a.i)?3:1.75;
-    for(const [k,f] of [[w+2,sw(dark)],[w,sw(o=>ink(a.i,o))]]){ x.beginPath(); a.ring.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)); x.closePath(); x.lineWidth=k; x.strokeStyle=f; x.stroke(); }
+    x.globalAlpha=al('rotate',a.i); const w=hot('rotate',a.i)?3.5:2.25;
+    x.beginPath(); a.ring.forEach((p,i)=>i?x.lineTo(p.x,p.y):x.moveTo(p.x,p.y)); x.closePath(); x.lineWidth=w; x.strokeStyle=sw(o=>ink(a.i,o)); x.stroke();
   });
   const balls=ax.flatMap(a=>a.balls).sort((m,n)=>m.z-n.z), ball=b=>{
-    const o=hot('scale',b.i), r=o?8:6; x.globalAlpha=1; x.globalCompositeOperation='destination-out'; x.beginPath(); x.arc(b.x,b.y,r+1,0,7); x.fill(); x.globalCompositeOperation='source-over';   // clear what is under it, so a faded ball does not show the ring through
+    const o=hot('scale',b.i), r=o?9:7; x.globalAlpha=1; x.globalCompositeOperation='destination-out'; x.beginPath(); x.arc(b.x,b.y,r,0,7); x.fill(); x.globalCompositeOperation='source-over';   // clear what is under it, so a faded ball does not show the ring through
     x.globalAlpha=al('scale',b.i)*(o?1:fade(b.z)); blob(b.x,b.y,r,ink(b.i)); };
   const arrow=a=>{
     if(a.len<ON) return;
     const mv=hot('move',a.i), t=(mv?1.3:1)/c, cone=[a.pt(TIP+11*t,0,0)];
     for(let k=0;k<20;k++) cone.push(a.pt(TIP-3*t,Math.cos(k*Math.PI/10)*6*t,Math.sin(k*Math.PI/10)*6*t));
-    x.globalAlpha=al('move',a.i); trace([a.pt(.08,0,0),a.tip],mv?2.5:1.75,ink(a.i)); trace(hull(cone),1,ink(a.i),true);
+    x.globalAlpha=al('move',a.i); trace([a.pt(.08,0,0),a.tip],mv?3.5:2.25,ink(a.i)); trace(hull(cone),1,ink(a.i),true);
   };
   const by=[...ax].sort((m,n)=>m.v.z-n.v.z);
   balls.filter(b=>!b.front).forEach(ball); by.filter(a=>a.v.z<-ON).forEach(arrow);
-  x.globalAlpha=al('mid'); blob(c,c,hot('mid')?8:6,'#f2f2f2');
+  x.globalAlpha=al('mid'); blob(c,c,hot('mid')?9:7,'#f2f2f2');
   by.filter(a=>a.v.z>=-ON).forEach(arrow); balls.filter(b=>b.front).forEach(ball);
   x.globalAlpha=1;
 }
@@ -821,7 +835,8 @@ function release(e){
     if(mode==='edit') weigh();
   } else if(!H.moved&&e.type==='pointerup'){
     const face=H.h.tool==='mid'&&dialGeo().ax.find(a=>a.len<ON);
-    if(H.h.tool==='move') look(H.h.a.w);                                // tap an arrow: look straight along it
+    if(H.h.tool==='scale') look(H.h.a.w.clone().multiplyScalar(H.h.sg)); // tap a ball: that side turns to face you
+    else if(H.h.tool==='move') look(H.h.a.w);                            // an arrow does the same, for when the balls are away
     else if(face) look(face.w.clone().multiplyScalar(-Math.sign(face.v.z)));   // tap the centre there: see the other side
     else if(cast(H.sx,H.sy)) tap(H.sx,H.sy);                         // a tap on any other handle goes through to the model behind it
   }
@@ -833,16 +848,16 @@ function look(v){ fly({ph:clamp(Math.acos(clamp(v.y,-1,1)),.002,Math.PI-.002),th
 const PIC={flat:['M5 20V7h14v13','M5 4v13h14V4'],round:['M5 20v-7a7 7 0 0 1 14 0v7','M5 4v7a7 7 0 0 0 14 0V4'],point:['M5 20 12 4l7 16','M5 4l7 16 7-16']};
 for(const i of [1,0]) for(const e of ENDS){
   const b=document.createElement('button'); b.dataset.e=e; b.setAttribute('aria-label',(i?'Top ':'Bottom ')+e); b.innerHTML='<svg viewBox="0 0 24 24"><path d="'+PIC[e][i?0:1]+'"/></svg>';
-  b.onclick=()=>{ if(draft&&!hold) setEnd(i,e); }; $(i?'endHi':'endLo').append(b);
+  b.onclick=()=>{ letGo(); if(draft) setEnd(i,e); }; $(i?'endHi':'endLo').append(b);
 }
 const press=(el,on)=>el.setAttribute('aria-pressed',!!on), vis=(id,on)=>$(id).hidden=!on;
 const AXPIC=['m13 3.500 7.500 5-2 9L10 20.500 3.500 15l2-9zM5.500 6l7 5.500 8-3M12.500 11.500 10 20.500','M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18'];
 function ui(){
   const ob=mode==='object', ed=mode==='edit', ad=mode==='add', cyl=ad&&draft.type==='cyl', n=ed?active.sel.size:0;
-  vis('bMenu',ob); vis('back',ed); vis('no',ad); vis('ok',ad); vis('gap',!ad);
+  vis('bMenu',ob); vis('back',ed); vis('no',ad); vis('ok',ad);
   $('axPic').setAttribute('d',AXPIC[+world3]); $('axes').setAttribute('aria-label',world3?'Global axes. Switch to local':'Local axes. Switch to global');
-  vis('rObj',ob); vis('rEdit',ed); vis('rAdd',ad); vis('endHi',cyl); vis('endLo',cyl);
-  vis('plus',pop!=='add'); vis('addCube',pop==='add'); vis('addCyl',pop==='add'); vis('menu',pop==='menu'); vis('part',pop==='part');
+  vis('rObj',!ed); vis('rEdit',ed); vis('rAdd',ad); vis('endHi',cyl); vis('endLo',cyl);
+  vis('plus',ob); $('plus').setAttribute('aria-expanded',pop==='add'); vis('addCube',pop==='add'); vis('addCyl',pop==='add'); vis('menu',pop==='menu'); vis('part',pop==='part');
   $('bMenu').setAttribute('aria-expanded',pop==='menu');
   if(ed){ $('size').value=softness; $('all').textContent=n?'None':'All'; }
   if(ad){
@@ -853,18 +868,27 @@ function ui(){
   if(!hold||!hold.moved) $('say').textContent=note||(pop==='add'?parts.length+' of '+MAX+' parts used':ad?(cyl?'New cylinder':'New cube'):ed?(n?'':'Tap points to select them'):active?'Double tap to edit, hold for more':parts.length?'Tap a part':'');
   wake();
 }
-const click=(id,f)=>$(id).addEventListener('click',()=>{ if(!hold) f(); });
+const click=(id,f)=>$(id).addEventListener('click',()=>{ letGo(); f(); });   // a button always works, whatever the dial thinks is going on
 click('bMenu',()=>{ $('name').value=title; show(pop==='menu'?'':'menu'); }); click('back',()=>setMode('object'));
-click('plus',()=>parts.length>=MAX?tell('That is all 24 parts'):show('add')); click('addCube',()=>add('cube')); click('addCyl',()=>add('cyl'));
+click('plus',()=>pop==='add'?show(''):parts.length>=MAX?tell('That is all 24 parts'):show('add')); click('addCube',()=>add('cube')); click('addCyl',()=>add('cyl'));
 click('axes',()=>{ world3=!world3; try{ localStorage.setItem(KEY+'-axes',world3?'global':'local'); }catch(e){} tell(world3?'Global axes':'Local axes'); });
 click('ok',()=>settle(true)); click('no',()=>settle(false)); click('copy',copy); click('del',remove);
-document.querySelectorAll('[data-sym]').forEach(b=>b.addEventListener('click',()=>{ if(draft&&!hold) setSym(b.dataset.sym); }));
+document.querySelectorAll('[data-sym]').forEach(b=>b.addEventListener('click',()=>{ letGo(); if(draft) setSym(b.dataset.sym); }));
 click('all',()=>{ const p=active, n=p.sel.size; p.sel.clear(); p.lead=0; if(!n) for(let i=0;i<p.t.n;i++) p.sel.add(i); note=''; weigh(); ui(); });
 click('fresh',()=>{ parts.forEach(drop); parts=[]; active=null; title='Untitled'; pop=''; dress(); commit(); store(); fly({t:V(0,.8,0),r:9}); tell('New model. Undo brings the old one back'); });
 click('open',()=>{ $('file').value=''; $('file').click(); });
 click('save',()=>{ pop=''; tell('Saved '+give('.stone',JSON.stringify({app:'Stone Age',version:1,name:title,parts:JSON.parse(dump())}),'application/octet-stream')); });
 click('export',()=>{ pop=''; if(!parts.length) return tell('Nothing to export yet'); tell('Exported '+give('.obj',obj(),'application/octet-stream')); });
+click('paint',()=>{                              // hand the model to the painting app, which lives next door
+  pop=''; if(!parts.length) return tell('Nothing to paint yet');
+  const no=()=>tell('This browser could not hand it over'); store();
+  try{
+    const r=indexedDB.open('stoneage-to-paint',1); r.onerror=no; r.onupgradeneeded=()=>r.result.createObjectStore('model');
+    r.onsuccess=()=>{ const t=r.result.transaction('model','readwrite'); t.objectStore('model').put({name:title,obj:obj(true)},'now'); t.onabort=no; t.oncomplete=()=>{ r.result.close(); location.href='../cavepainting/'; }; };
+  }catch(e){ no(); }
+});
 $('name').addEventListener('input',e=>{ title=e.target.value.trim()||'Untitled'; store(); });
+$('name').addEventListener('blur',()=>scrollTo(0,0));       // the keyboard can leave the page shifted, so buttons are not where they look
 $('name').addEventListener('keydown',e=>{ if(e.key==='Enter') e.target.blur(); });
 $('file').addEventListener('change',async e=>{
   const f=e.target.files[0]; if(!f) return; pop='';
@@ -882,7 +906,7 @@ addEventListener('keydown',e=>{
   if(k==='e') setMode(mode==='edit'?'object':'edit'); if(k==='escape'&&mode==='edit') setMode('object');
   if((k==='delete'||k==='backspace')&&mode==='object') remove();
 });
-addEventListener('resize',size);
+let beside=side(); addEventListener('resize',()=>{ size(); if(side()!==beside){ beside=side(); fit(mode==='edit'?[active]:parts,mode!=='edit'); } });
 
 /* ---------- starter model ---------- */
 function starter(){

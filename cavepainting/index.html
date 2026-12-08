@@ -1,0 +1,1263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cave Painting</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cave Painting">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath d='M0 0h4v4H0z'/%3E%3Cpath fill='%23f40e1e' d='M2 0 0 4h4z'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;600&display=swap">
+<style>
+/* Lasso's square grid around a Stone Age model: four paints above, four controls below, nothing else. */
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{position:fixed;inset:0;width:100%;height:100%;background:#000;overflow:hidden;overscroll-behavior:none}
+body{font:600 16px Lexend,system-ui,sans-serif;color:#fff;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:none}
+button{font:inherit;color:#fff;background:#000;border:0;border-radius:0;display:block;width:100%;cursor:pointer;touch-action:manipulation}
+button:focus-visible,summary:focus-visible,input:focus-visible,label:focus-within{outline:3px solid #fff;outline-offset:-3px}
+#view,#ink{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#ink{pointer-events:none}
+.bar{position:fixed;left:50%;width:var(--row);margin-left:calc(var(--row)/-2);height:var(--sq);display:flex;z-index:2}
+.bar>*{flex:1;width:0;height:100%;position:relative;cursor:pointer}
+#swatches{top:env(safe-area-inset-top)}
+#tools{bottom:env(safe-area-inset-bottom);background:#000}
+#tools button{background:none}
+#tools svg{display:block;margin:auto;width:30%;height:30%}
+#well svg{position:absolute;inset:0;width:100%;height:100%;display:none}
+#well.mix{background:none!important}
+#well.mix svg{display:block}
+#mirror path,#light path{fill:#fff;transition:opacity .15s}
+#mirror[aria-pressed=false] .off,#light[aria-pressed=false] .off{opacity:.25}
+#loupe{position:fixed;left:0;top:0;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;z-index:3;border:3px solid #fff;box-shadow:0 2px 4px rgba(0,0,0,.5);pointer-events:none;display:none}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + var(--foot) + 8px);transform:translateX(-50%);text-shadow:0 0 4px #000,0 0 4px #000,0 0 8px #000;padding:6px 18px;z-index:3;
+  font-size:14px;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .2s}
+#toast.show{opacity:1}
+/* The menu opens as squares, filled from the arrow outward. */
+.overlay{position:fixed;inset:0;z-index:5}
+.msq{position:absolute;font-size:14px;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.2;padding:4px;animation:pop .15s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+/* Wide screens: one dock along the top. */
+html.wide .bar{top:env(safe-area-inset-top);bottom:auto;margin:0}
+html.wide #swatches{left:calc(50% - var(--sq)*4.5)}
+html.wide #tools{left:calc(50% + var(--sq)*.5)}
+html.wide #menu svg{transform:rotate(180deg)}
+html.wide .msq{animation-name:popdown}
+@keyframes popdown{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* full-screen sheets */
+.sheet{position:fixed;inset:0;z-index:10;background:#000;display:flex;flex-direction:column;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+.sheet header{flex:none;height:56px;display:flex;align-items:center;justify-content:center;position:relative;font-size:18px}
+.sheet header button{position:absolute;right:8px;top:6px;width:44px;height:44px;font-size:20px}
+.scroll{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;overscroll-behavior:contain}
+.manual{padding:4px 24px 48px;font-weight:400;line-height:1.4;max-width:560px;margin:0 auto}
+.manual p{margin:0 0 14px}
+.manual summary{list-style:none;display:flex;align-items:center;gap:8px;height:48px;cursor:pointer}
+.manual summary::-webkit-details-marker{display:none}
+.manual summary svg{width:18px;height:18px;flex:none;transition:transform .15s}
+.manual details[open] summary svg{transform:rotate(90deg)}
+.manual details>div{padding:0 0 12px}
+.manual dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0 0 14px}
+.manual dt{white-space:nowrap}
+.grid{display:flex;flex-wrap:wrap;gap:12px;padding:12px 16px}
+.cell{width:80px;height:100px;background:#1a1a1a;cursor:pointer}
+.cell img{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;display:block;pointer-events:none}
+.empty{padding:40px 24px;text-align:center;font-weight:400;color:#888;width:100%}
+/* Paints sheet: palette name (and menu of saved palettes), two mixing triangles,
+   the four tubes, then Save / Share / Reset when there is something to do. */
+.phead{flex:none;height:56px;width:100%;max-width:480px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;position:relative}
+.phead>button{width:auto;height:56px;padding:0 16px;font-size:18px;display:flex;align-items:center;gap:6px}
+.phead svg{width:22px;height:22px}
+.pdrop{position:absolute;left:0;top:56px;min-width:220px;z-index:3;background:#000;animation:pop .15s ease-out}
+.pdrop button{height:52px;text-align:left;padding:0 16px;font-weight:400}
+.pbody{--avail:calc(100vh - 56px - 52px - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom));width:min(100%,480px,calc(var(--avail) / 1.983));margin:0 auto}
+@supports (height:100dvh){.pbody{--avail:calc(100dvh - 56px - 52px - 8px - env(safe-area-inset-top) - env(safe-area-inset-bottom))}}
+.tris{display:block;width:100%}
+.tubes{display:flex}
+.tube{display:block;flex:1;aspect-ratio:1;position:relative;touch-action:none;cursor:pointer;background:#000;-webkit-touch-callout:none;-webkit-user-drag:none;-webkit-user-select:none;user-select:none}
+.tris{-webkit-touch-callout:none;-webkit-user-drag:none}
+.tube input{position:absolute;inset:0;width:100%;height:100%;opacity:0;border:0;padding:0;pointer-events:none}
+.tube i,.tube b{position:absolute;pointer-events:none}
+.tube i{left:0;right:0;bottom:0}
+.tube b{left:0;top:0;padding:4px 6px;font-size:12px;font-weight:400;display:none}
+.tube.hold b{display:block}
+.pacts{display:flex}
+.pacts button{flex:1;height:52px}
+.itemmenu .pform{width:280px}
+.pform input{display:block;width:100%;height:48px;border:0;border-radius:0;background:#222;color:#fff;font:400 16px inherit;padding:0 12px;-webkit-user-select:text;user-select:text}
+.pform .perr{height:28px;line-height:28px;font-size:13px;font-weight:400;color:#f99}
+.itemmenu{position:absolute;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center}
+.itemmenu div{width:160px}
+.itemmenu button{height:52px}
+.ask{position:fixed;inset:0;z-index:12;background:rgba(0,0,0,.8);display:flex;align-items:center;justify-content:center}
+.ask>div{width:min(320px,86vw)}
+.ask p{font-weight:400;line-height:1.4;padding:0 4px 18px;text-wrap:balance}
+.ask .pacts button{background:#222}
+.ask .pacts button+button{margin-left:2px}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="Your model. Draw a loop on it to paint. Drag beside it to turn it."></canvas>
+<canvas id="ink"></canvas>
+<div id="loupe"></div>
+<div id="toast" role="status"></div>
+<div class="bar" id="swatches"><button aria-label="Paint 1"></button><button aria-label="Paint 2"></button><button aria-label="Paint 3"></button><button aria-label="Paint 4"></button></div>
+<div class="bar" id="tools">
+  <button id="light" aria-label="Light"><svg viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/><path class="off" d="M11 1h2v4h-2zM11 19h2v4h-2zM1 11h4v2H1zM19 11h4v2h-4zM3.500 4.900l1.400-1.400 2.900 2.900-1.400 1.400zM16.200 17.600l1.400-1.400 2.900 2.900-1.400 1.400zM3.500 19.100l2.900-2.900 1.400 1.400-2.900 2.900zM16.200 6.400l2.900-2.900 1.400 1.400-2.900 2.900z"/></svg></button>
+  <button id="mirror" aria-label="Mirror left and right"><svg viewBox="0 0 24 24"><path d="M10.500 3v18H1z"/><path class="off" d="M13.500 3v18H23z"/></svg></button>
+  <button id="well"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="50,0 0,100 100,100"/></svg></button>
+  <button id="menu" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M12 7.500 21 16.500H17.900L12 10.600 6.100 16.500H3z"/></svg></button>
+</div>
+<input id="file" type="file" accept=".obj" hidden>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+};
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const root = document.documentElement;
+const N = 1024, NN = N * N;                          // the texture is one square of N x N pixels
+const LONG_PRESS_MS = 600;                           // hold to pick up a colour
+const SWATCH_HOLD_MS = 500;                          // hold on the palette, or on a tube in the Paints sheet
+
+// ───────────────────────── Paints (shared with Lasso) ─────────────────────────
+// A palette is four paints. Each has a tube colour (its masstone) and one
+// strength: how much it dominates a mix. Mixing uses the Kubelka-Munk paint
+// equations, so colours darken the way real paint does (red + blue goes nearly
+// black). A palette is written as "rrggbb_strength" four times; that one string
+// is what a painting is saved with, what a named palette stores, and what a
+// shared link carries.
+const DEFAULT_CODE = 'f40e1e_0.011,ffba00_0.51,012f7b_0.0065,ffffff_0.74';
+const S_MIN = 0.001, S_MAX = 5;                      // strength range of the Paints sheet
+const R_WHITE = 0.98, R_MIN = 0.002;                 // reflectance of white paint; darkest allowed masstone
+const toLinear = c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+const toSRGB = c => c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+const kOverS = r => (1 - r) * (1 - r) / (2 * r);
+const PAINTS_RE = /^[0-9a-f]{6}_\d*\.?\d+(,[0-9a-f]{6}_\d*\.?\d+){3}$/i;
+function parsePaints(str) {
+  if (typeof str !== 'string' || !PAINTS_RE.test(str)) return null;
+  const c = [], st = [];
+  for (const part of str.split(',')) {
+    const [h, v] = part.split('_');
+    c.push('#' + h.toLowerCase()); st.push(Math.min(Math.max(+v, S_MIN), S_MAX));
+  }
+  return { c, s: st };
+}
+const codeOf = p => p.c.map((h, i) => h.slice(1) + '_' + +p.s[i].toPrecision(2)).join(',');
+function makePalette(p) {                            // precomputed K and S, [paint * 3 + channel]
+  const pal = { K: new Float64Array(12), Sc: new Float64Array(12), ground: null };
+  for (let i = 0; i < 4; i++) for (let c = 0; c < 3; c++) {
+    const v = parseInt(p.c[i].slice(1 + c * 2, 3 + c * 2), 16) / 255;
+    const r = Math.min(Math.max(toLinear(v) * R_WHITE, R_MIN), R_WHITE);
+    pal.Sc[i * 3 + c] = p.s[i];
+    pal.K[i * 3 + c] = kOverS(r) * p.s[i];
+  }
+  return pal;
+}
+let paints = parsePaints(DEFAULT_CODE);              // the paints in use
+let pal = makePalette(paints);
+let palName = 'Default';                             // the named palette they came from
+
+// Named palettes the user has saved on this device.
+let savedPalettes = [];
+function loadPalettes() { try {
+  const a = JSON.parse(localStorage.getItem('lasso-palettes') || '[]');
+  if (Array.isArray(a)) savedPalettes = a.filter(x => x && typeof x.name === 'string' && parsePaints(x.code));
+} catch {} }
+loadPalettes();
+const storePalettes = () => { try { localStorage.setItem('lasso-palettes', JSON.stringify(savedPalettes)); } catch {} };
+const codeNamed = name => {
+  const code = name === 'Default' ? DEFAULT_CODE : (savedPalettes.find(x => x.name === name) || {}).code;
+  return code && codeOf(parsePaints(code));
+};
+const isModified = () => codeOf(paints) !== codeNamed(palName);
+function nameFor(code, fallback) {                   // the name of a palette with exactly these paints
+  const c = codeOf(parsePaints(code));
+  if (c === codeNamed('Default')) return 'Default';
+  const hit = savedPalettes.find(x => codeOf(parsePaints(x.code)) === c);
+  return hit ? hit.name : fallback || 'Default';
+}
+
+// Recipe (4 pigment weights) -> packed 0xAABBGGRR pixel.
+function rgbOf(w0, w1, w2, w3, pal) {
+  if (w0 + w1 + w2 + w3 === 0) return LINEN_PX;     // no paint: bare canvas
+  const K = pal.K, S = pal.Sc;
+  let out = 0xFF000000;
+  for (let c = 0; c < 3; c++) {
+    const k = w0 * K[c] + w1 * K[3 + c] + w2 * K[6 + c] + w3 * K[9 + c];
+    const sc = w0 * S[c] + w1 * S[3 + c] + w2 * S[6 + c] + w3 * S[9 + c];
+    const q = k / sc;
+    let r = (1 + q - Math.sqrt(q * q + 2 * q)) / R_WHITE;
+    r = r > 0 ? (r < 1 ? r : 1) : 0;
+    out |= ((toSRGB(r) * 255 + 0.5) | 0) << (c * 8);
+  }
+  return out >>> 0;
+}
+const cssOf = (r, p = pal) => {
+  const c = rgbOf(r[0], r[1], r[2], r[3], p);
+  return `rgb(${c & 255},${c >> 8 & 255},${c >> 16 & 255})`;
+};
+const PURE = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+
+// Bare stone is the colour of Lasso's linen. It is not paint: a pixel with no paint in its recipe
+// shows the stone, can't be picked up with the eyedropper, and is left out
+// when a lasso mixes.
+const LINEN_RGB = [190, 179, 175];
+const LINEN_PX = (0xFF000000 | LINEN_RGB[2] << 16 | LINEN_RGB[1] << 8 | LINEN_RGB[0]) >>> 0;
+const isBare = (a, b, c, d) => a + b + c + d === 0;
+// ───────────────────────── The painting ─────────────────────────
+// Like Lasso, the painting remembers how much of each paint is in a spot, not its
+// colour. A painting is made of flat shapes, so the recipes sit in a list and each
+// texture pixel only holds the number of its recipe. Number 0 is bare stone.
+let recipes = [[0, 0, 0, 0]], known = new Map([['0,0,0,0', 0]]), cols = [LINEN_PX];
+const ids = new Uint16Array(NN);
+const src = new Int32Array(NN);                      // pixels outside every shape copy the nearest one inside, so seams never show
+const inside = new Uint8Array(NN), mark = new Uint8Array(NN);
+const bytes = new Uint8Array(NN * 4), pix = new Uint32Array(bytes.buffer);
+function recipeId(r) {
+  const w = r.map(Math.fround), k = w.join();
+  let i = known.get(k);
+  if (i === undefined) {
+    if (recipes.length > 65000) tidyRecipes();
+    i = recipes.length; recipes.push(w); known.set(k, i); cols.push(rgbOf(w[0], w[1], w[2], w[3], pal));
+  }
+  return i;
+}
+function setRecipes(list) {
+  recipes = list; known = new Map(list.map((r, i) => [r.join(), i]));
+  cols = list.map(r => rgbOf(r[0], r[1], r[2], r[3], pal));
+}
+function tidyRecipes() {                             // forget recipes no longer anywhere on the model (and the undo steps that need them)
+  const to = new Map([[0, 0]]), list = [recipes[0]];
+  for (let i = 0; i < NN; i++) {
+    let n = to.get(ids[i]);
+    if (n === undefined) { n = list.length; to.set(ids[i], n); list.push(recipes[ids[i]]); }
+    ids[i] = n;
+  }
+  undoStack.length = redoStack.length = 0;
+  setRecipes(list);
+}
+function refreshPaint() {
+  for (let i = 0; i < NN; i++) pix[i] = cols[ids[src[i]]];
+  tex.needsUpdate = true; wake();
+}
+const isPainted = () => ids.some(i => i > 0);
+
+// ───────────────────────── Undo ─────────────────────────
+// A step is a list of runs: where, how many pixels, and what was there. Every action
+// leaves one single recipe behind, so redoing is filling the same runs again.
+const UNDO_STEPS = 20;
+const undoStack = [], redoStack = [];
+function fillMarked(id) {
+  const runs = [];
+  for (let i = 0; i < NN; i++) {
+    if (!mark[i] || ids[i] === id) continue;
+    const was = ids[i], from = i;
+    while (i < NN && mark[i] && ids[i] === was) ids[i++] = id;
+    runs.push(from, i - from, was); i--;
+  }
+  if (!runs.length) return false;
+  undoStack.push({ runs: new Int32Array(runs), id });
+  if (undoStack.length > UNDO_STEPS) undoStack.shift();
+  redoStack.length = 0;
+  refreshPaint(); touch();
+  return true;
+}
+function undo() {
+  const h = undoStack.pop(); if (!h) return;
+  for (let r = 0; r < h.runs.length; r += 3) ids.fill(h.runs[r + 2], h.runs[r], h.runs[r] + h.runs[r + 1]);
+  redoStack.push(h); refreshPaint(); touch();
+}
+function redo() {
+  const h = redoStack.pop(); if (!h) return;
+  for (let r = 0; r < h.runs.length; r += 3) ids.fill(h.id, h.runs[r], h.runs[r] + h.runs[r + 1]);
+  undoStack.push(h); refreshPaint(); touch();
+}
+
+// ───────────────────────── The model ─────────────────────────
+// Models arrive as OBJ text with a UV map: straight from Stone Age, or from a file.
+let model = null;                                    // {name, obj, n, P, Nm, U, part, parts, box, ball}
+function readObj(text, name) {
+  const v = [], vt = [], vn = [], P = [], Nm = [], U = [], part = [], parts = [];
+  let cur = -1;
+  const begin = label => { cur = parts.length; parts.push({ name: label, from: P.length / 9, to: P.length / 9 }); };
+  for (const line of text.split('\n')) {
+    const w = line.trim().split(/\s+/), k = w[0];
+    if (k === 'v') v.push([+w[1], +w[2], +w[3]]);
+    else if (k === 'vt') vt.push([+w[1], +w[2]]);
+    else if (k === 'vn') vn.push([+w[1], +w[2], +w[3]]);
+    else if (k === 'o' || k === 'g') begin(w.slice(1).join(' '));
+    else if (k === '#' && w[1] === 'frame' && cur >= 0 && w.length === 18) { const f = w.slice(2).map(Number); if (f.every(Number.isFinite)) parts[cur].frame = f; }
+    else if (k === 'f') {
+      if (cur < 0) begin('Model');
+      const c = w.slice(1).map(s => { const [a, b, n] = s.split('/').map(Number); return { v: v[a < 0 ? v.length + a : a - 1], t: vt[b < 0 ? vt.length + b : b - 1], n: vn[n < 0 ? vn.length + n : n - 1] }; });
+      if (c.some(q => !q.v || q.v.some(x => !Number.isFinite(x)))) throw Error('That file could not be read');
+      if (c.some(q => !q.t || q.t.some(x => !Number.isFinite(x)))) throw Error('That model has no UV map');
+      for (let i = 2; i < c.length; i++) {
+        const t = [c[0], c[i - 1], c[i]];
+        let flat = null;
+        if (t.some(q => !q.n)) { const [a, b, d] = t.map(q => V(...q.v)); flat = b.sub(a).cross(d.sub(a)).normalize().toArray(); }
+        for (const q of t) { P.push(...q.v); U.push(...q.t); Nm.push(...(q.n || flat)); }
+        part.push(cur); parts[cur].to = P.length / 9;
+      }
+      if (P.length > 9 * 60000) throw Error('That model is too detailed');
+    }
+  }
+  if (!P.length) throw Error('That file has no model in it');
+  if (U.some(x => x < -.001 || x > 1.001)) throw Error('Its UV map runs outside the square');
+  const box = new THREE.Box3().setFromArray(P), ball = box.getBoundingSphere(new THREE.Sphere());
+  if (!(ball.radius > 0)) throw Error('That file could not be read');
+  return { name: name || 'Untitled', obj: text, n: P.length / 9, P: new Float32Array(P), Nm: new Float32Array(Nm), U: new Float32Array(U), part, parts: parts.filter(p => p.to > p.from), box, ball };
+}
+// Every texture pixel whose centre lies in a triangle: do(i, x, y) for each.
+function eachPixel(U, t, go) {
+  const o = t * 6, x = [U[o] * N, U[o + 2] * N, U[o + 4] * N], y = [U[o + 1] * N, U[o + 3] * N, U[o + 5] * N], e = 1e-4;
+  const y0 = Math.max(0, Math.ceil(Math.min(...y) - .5 - e)), y1 = Math.min(N - 1, Math.floor(Math.max(...y) - .5 + e));
+  for (let r = y0; r <= y1; r++) {
+    const c = r + .5; let a = Infinity, b = -Infinity;
+    for (let i = 0; i < 3; i++) {
+      const j = (i + 1) % 3, lo = Math.min(y[i], y[j]) - e, hi = Math.max(y[i], y[j]) + e;
+      if (c < lo || c > hi) continue;
+      if (Math.abs(y[j] - y[i]) < 1e-9) { a = Math.min(a, x[i], x[j]); b = Math.max(b, x[i], x[j]); continue; }
+      const q = x[i] + clamp((c - y[i]) / (y[j] - y[i]), 0, 1) * (x[j] - x[i]);
+      if (q < a) a = q; if (q > b) b = q;
+    }
+    const from = Math.max(0, Math.ceil(a - .5 - e)), to = Math.min(N - 1, Math.floor(b - .5 + e));
+    for (let i = r * N + from, p = from; p <= to; p++, i++) go(i, p + .5, c);
+  }
+}
+function setModel(m) {
+  model = m;
+  geo.dispose();
+  geo.setAttribute('position', new THREE.BufferAttribute(m.P, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(m.Nm, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(m.U, 2));
+  geo.boundingBox = m.box.clone(); geo.boundingSphere = m.ball.clone();
+  inside.fill(0);
+  for (let t = 0; t < m.n; t++) eachPixel(m.U, t, i => { inside[i] = 1; });
+  // Spread outward from the shapes until the whole square knows its nearest shape pixel.
+  let edge = [];
+  for (let i = 0; i < NN; i++) if (inside[i]) { src[i] = i; edge.push(i); } else src[i] = -1;
+  while (edge.length) {
+    const next = [];
+    for (const i of edge) {
+      const x = i % N;
+      if (x > 0 && src[i - 1] < 0) { src[i - 1] = src[i]; next.push(i - 1); }
+      if (x < N - 1 && src[i + 1] < 0) { src[i + 1] = src[i]; next.push(i + 1); }
+      if (i >= N && src[i - N] < 0) { src[i - N] = src[i]; next.push(i - N); }
+      if (i < NN - N && src[i + N] < 0) { src[i + N] = src[i]; next.push(i + N); }
+    }
+    edge = next;
+  }
+  for (let i = 0; i < NN; i++) if (src[i] < 0) src[i] = i;
+  undoStack.length = redoStack.length = 0;
+}
+// The model changed in Stone Age: carry the paint over, part by part. Where a part still has the
+// same faces the paint moves with them. A part rebuilt with more or fewer faces, like a stretched
+// cylinder, looks for the paint that was nearest to the same place on the part.
+function carryPaint(m) {
+  const old = model, was = ids.slice(), wasSrc = src.slice(), byName = new Map(old.parts.map(p => [p.name, p]));
+  const at = (u, v) => was[wasSrc[clamp(Math.floor(v * N), 0, N - 1) * N + clamp(Math.floor(u * N), 0, N - 1)]];
+  setModel(m); ids.fill(0);
+  for (const p of m.parts) {
+    const q = byName.get(p.name) || byName.get(p.name.replace(/_[LR]$/, '')) || byName.get(p.name + '_L');
+    if (!q || (p.frame && /_R$/.test(p.name))) continue;                       // a mirrored pair shares its paint: the left one is enough
+    const same = q.to - q.from === p.to - p.from;
+    let main = 0;
+    if (!same && q.frame && p.frame) { carryNearest(old, q, was, m, p); continue; }
+    if (!same) {
+      const n = new Map(); let top = 0;
+      for (let t = q.from; t < q.to; t++) eachPixel(old.U, t, i => { const c = (n.get(was[i]) || 0) + 1; n.set(was[i], c); if (c > top) { top = c; main = was[i]; } });
+    }
+    for (let t = p.from; t < p.to; t++) {
+      if (!same) { eachPixel(m.U, t, i => { ids[i] = main; }); continue; }
+      const U = m.U, o = t * 6, f = (q.from + t - p.from) * 6, O = old.U;
+      const ax = U[o] * N, ay = U[o + 1] * N, bx = U[o + 2] * N - ax, by = U[o + 3] * N - ay, cx = U[o + 4] * N - ax, cy = U[o + 5] * N - ay, det = bx * cy - cx * by;
+      if (Math.abs(det) < 1e-9) continue;
+      eachPixel(U, t, (i, x, y) => {
+        const b = clamp(((x - ax) * cy - (y - ay) * cx) / det, 0, 1), c = clamp(((y - ay) * bx - (x - ax) * by) / det, 0, 1 - b), a = 1 - b - c;
+        ids[i] = at(a * O[f] + b * O[f + 2] + c * O[f + 4], a * O[f + 1] + b * O[f + 3] + c * O[f + 5]);
+      });
+    }
+  }
+  refreshPaint();
+}
+
+function carryNearest(old, q, was, m, p) {
+  const G = 28, cells = new Map(), cell = x => clamp(Math.floor((x * .5 + .5) * G), 0, G - 1);
+  const walk = (o, part, go) => {                    // every pixel of a part, with its place measured in the part's own unit box
+    const inv = new THREE.Matrix4().fromArray(part.frame).invert(), a = V(), b = V(), c = V(), n = V(), at = V();
+    for (let t = part.from; t < part.to; t++) {
+      a.fromArray(o.P, t * 9).applyMatrix4(inv); b.fromArray(o.P, t * 9 + 3).applyMatrix4(inv).sub(a); c.fromArray(o.P, t * 9 + 6).applyMatrix4(inv).sub(a);
+      n.crossVectors(b, c).normalize();
+      const U = o.U, k = t * 6, ax = U[k] * N, ay = U[k + 1] * N, bx = U[k + 2] * N - ax, by = U[k + 3] * N - ay, cx = U[k + 4] * N - ax, cy = U[k + 5] * N - ay, det = bx * cy - cx * by;
+      if (Math.abs(det) > 1e-9) eachPixel(U, t, (i, x, y) => go(i, at.copy(a).addScaledVector(b, ((x - ax) * cy - (y - ay) * cx) / det).addScaledVector(c, ((y - ay) * bx - (x - ax) * by) / det), n));
+    }
+  };
+  walk(old, q, (i, v, n) => { const k = (cell(v.x) * G + cell(v.y)) * G + cell(v.z); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(v.x, v.y, v.z, n.x, n.y, n.z, was[i]); });
+  walk(m, p, (i, v, n) => {
+    const X = cell(v.x), Y = cell(v.y), Z = cell(v.z); let best = Infinity, id = 0;
+    for (let r = 1; r < 5 && best === Infinity; r++)
+      for (let x = Math.max(0, X - r); x <= X + r && x < G; x++) for (let y = Math.max(0, Y - r); y <= Y + r && y < G; y++) for (let z = Math.max(0, Z - r); z <= Z + r && z < G; z++) {
+        const l = cells.get((x * G + y) * G + z); if (!l) continue;
+        for (let j = 0; j < l.length; j += 7) {
+          const d = (l[j] - v.x) ** 2 + (l[j + 1] - v.y) ** 2 + (l[j + 2] - v.z) ** 2 + .004 * (1 - l[j + 3] * n.x - l[j + 4] * n.y - l[j + 5] * n.z);
+          if (d < best) { best = d; id = l[j + 6]; }
+        }
+      }
+    ids[i] = id;
+  });
+}
+
+// ───────────────────────── Scene and light (from Stone Age) ─────────────────────────
+const view = $('view'), ink = $('ink'), ictx = ink.getContext('2d');
+const gl = new THREE.WebGLRenderer({ canvas: view, antialias: true, alpha: true });
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, .05, 200);
+const tex = new THREE.DataTexture(bytes, N, N, THREE.RGBAFormat);
+tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;   // crisp pixels up close. No smaller copies: on steep faces they would let neighbouring shapes bleed in
+function ramp() {
+  const n = 256, d = new Uint8Array(n * 4), ease = t => t * t * (3 - 2 * t);
+  for (let i = 0; i < n; i++) {
+    const c = i / (n - 1) * 2 - 1, hard = ease(clamp((c - .12) / .2, 0, 1)) * (.74 + .26 * clamp((c - .2) / .8, 0, 1)), soft = Math.pow(clamp((c - .06) / .94, 0, 1), 1.15), v = (hard + soft) / 2 * 255;
+    d.set([v, v, v, 255], i * 4);
+  }
+  const t = new THREE.DataTexture(d, n, 1, THREE.RGBAFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
+const lit = new THREE.MeshToonMaterial({ map: tex, gradientMap: ramp(), shadowSide: THREE.FrontSide });
+const plain = new THREE.MeshBasicMaterial({ map: tex });
+if (gl.capabilities.isWebGL2) for (const m of [lit, plain]) m.onBeforeCompile = sh => {   // at a smoothed edge, read the texture inside the face, never just past it
+  for (const k of ['vertex', 'fragment']) sh[k + 'Shader'] = sh[k + 'Shader'].replace(`#include <uv_pars_${k}>`, THREE.ShaderChunk['uv_pars_' + k].replace('varying vec2 vUv', 'centroid varying vec2 vUv'));
+};
+const geo = new THREE.BufferGeometry(), mesh = new THREE.Mesh(geo, lit);
+mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh);
+// In full sun the light adds up to exactly one, so paint looks the way it does in the well.
+const sun = new THREE.DirectionalLight(new THREE.Color(.46, .5, .53)), fill = new THREE.HemisphereLight(new THREE.Color(.54, .5, .47), new THREE.Color(.36, .31, .29));
+gl.shadowMap.enabled = true; gl.shadowMap.type = THREE.PCFShadowMap;
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 1.5; sun.shadow.bias = -.0006;
+scene.add(sun, sun.target, fill);
+let light = true, mirror = true;
+function shine() {                                   // the sun rides with the view: always top left
+  const { center, radius: R } = model.ball, k = sun.shadow.camera;
+  sun.target.position.copy(center); sun.position.copy(V(-.66, .6, .62).normalize().applyQuaternion(cam.quaternion)).multiplyScalar(R * 2).add(center);
+  k.left = k.bottom = -R; k.right = k.top = R; k.near = R * .9; k.far = R * 3.1; k.updateProjectionMatrix(); sun.shadow.normalBias = R * .006;
+  fill.position.set(0, 1, .3).applyQuaternion(cam.quaternion);
+}
+let dirty = true, W = 1, H = 1, dpr = 1;
+const wake = () => { dirty = true; };
+function render() { $('light').setAttribute('aria-pressed', light); shine(); mesh.material = light ? lit : plain; gl.render(scene, cam); }
+
+// ───────────────────────── Camera (from Stone Age) ─────────────────────────
+const orbit = { t: V(), r: 10, th: .5, ph: 1.3 };
+let flight = 0, pad = { top: 0, bottom: 0 };
+function aim() {
+  const { t, r, th, ph } = orbit, R = model ? model.ball.radius : 1;
+  cam.position.set(t.x + r * Math.sin(ph) * Math.sin(th), t.y + r * Math.cos(ph), t.z + r * Math.sin(ph) * Math.cos(th));
+  cam.near = Math.max(r * .015, R * .002); cam.far = r + R * 8; cam.updateProjectionMatrix(); cam.lookAt(t); cam.updateMatrixWorld(); depthOld = true; wake();
+}
+function fly(to) {
+  const a = { t: orbit.t.clone(), r: orbit.r, th: orbit.th, ph: orbit.ph }, b = { ...a, ...to }, id = ++flight, t0 = performance.now();
+  b.th = a.th + Math.atan2(Math.sin(b.th - a.th), Math.cos(b.th - a.th));
+  const ms = matchMedia('(prefers-reduced-motion:reduce)').matches ? 1 : 280;
+  const go = () => {
+    if (id !== flight) return;
+    const k = clamp((performance.now() - t0) / ms, 0, 1), e = 1 - (1 - k) ** 3;
+    orbit.t.lerpVectors(a.t, b.t, e); orbit.r = lerp(a.r, b.r, e); orbit.th = lerp(a.th, b.th, e); orbit.ph = lerp(a.ph, b.ph, e); aim();
+    if (k < 1) requestAnimationFrame(go);
+  };
+  go();
+}
+function spin(dx, dy) { flight++; orbit.th -= dx * .009; orbit.ph = clamp(orbit.ph - dy * .009, .002, Math.PI - .002); aim(); }
+const perPx = c => 2 * Math.tan(cam.fov * Math.PI / 360) * Math.max(.05 * model.ball.radius, c.clone().sub(cam.position).dot(cam.getWorldDirection(V()))) / H;
+function pan(dx, dy) { flight++; const k = perPx(orbit.t); orbit.t.add(V(-dx * k, dy * k, 0).applyQuaternion(cam.quaternion)); aim(); }
+function zoom(f) { flight++; const R = model.ball.radius; orbit.r = clamp(orbit.r * f, R * .25, R * 18); aim(); }
+function framing(aspect, room, q = cam.quaternion) { // centre the model and fill the space between the bars
+  const ax = [V(1), V(0, 1), V(0, 0, 1)].map(a => a.applyQuaternion(q)), b = new THREE.Box3(), p = V(), P = model.P;
+  for (let i = 0; i < P.length; i += 3) { p.set(P[i], P[i + 1], P[i + 2]); b.expandByPoint(V(ax[0].dot(p), ax[1].dot(p), ax[2].dot(p))); }
+  const s = b.getSize(V()).multiplyScalar(.5), c = b.getCenter(V()), k = Math.tan(cam.fov * Math.PI / 360);
+  return { t: V().addScaledVector(ax[0], c.x).addScaledVector(ax[1], c.y).addScaledVector(ax[2], c.z), r: Math.max(s.y / k / room, s.x / k / aspect / .9) + s.z * .8 };
+}
+const fit = () => framing(W / H, clamp((H - pad.top - pad.bottom - 44) / H, .25, .95));
+function goHome() { fly(fit()); }
+
+// ───────────────────────── What can be seen ─────────────────────────
+// A picture of how far away each spot on screen is. Paint only lands where nothing is in front.
+const depthMat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, blending: THREE.NoBlending, uniforms: { lo: { value: 0 }, hi: { value: 1 } },
+  vertexShader: 'varying float w;void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);w=gl_Position.w;}',
+  fragmentShader: 'precision highp float;uniform float lo,hi;varying float w;void main(){float d=clamp((w-lo)/(hi-lo),0.,.9999);vec3 e=fract(d*vec3(1.,255.,65025.));e-=vec3(e.yz/255.,0.);gl_FragColor=vec4(e,1.);}' });
+const depthRT = new THREE.WebGLRenderTarget(4, 4, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+let depthOld = true, fine = 2, lo = 0, hi = 1;
+function drawDepth() {
+  if (!depthOld) return; depthOld = false;
+  fine = Math.min(2, 2400 / Math.max(W, H));
+  depthRT.setSize(Math.round(W * fine), Math.round(H * fine));
+  const d = cam.position.distanceTo(model.ball.center), R = model.ball.radius;
+  lo = Math.max(0, d - R * 1.05); hi = d + R * 1.05;
+  depthMat.uniforms.lo.value = lo; depthMat.uniforms.hi.value = hi;
+  const auto = gl.shadowMap.autoUpdate; gl.shadowMap.autoUpdate = false;
+  mesh.material = depthMat; gl.setRenderTarget(depthRT); gl.setClearColor(0, 0); gl.clear(); gl.render(scene, cam); gl.setRenderTarget(null); gl.shadowMap.autoUpdate = auto;
+}
+// Mark every texture pixel you can see inside the loop. loop: flat [x, y, ...] in screen pixels.
+function markLoop(loop) {
+  mark.fill(0); drawDepth();
+  const RW = depthRT.width, RH = depthRT.height, n = loop.length, L = new Float64Array(n);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let i = 0; i < n; i += 2) {
+    const x = L[i] = loop[i] / W * RW, y = L[i + 1] = (H - loop[i + 1]) / H * RH;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  x0 = clamp(Math.floor(x0) - 2, 0, RW); y0 = clamp(Math.floor(y0) - 2, 0, RH); x1 = clamp(Math.ceil(x1) + 2, 0, RW); y1 = clamp(Math.ceil(y1) + 2, 0, RH);
+  const w = x1 - x0, h = y1 - y0; if (w < 1 || h < 1) return 0;
+  const mask = new Uint8Array(w * h), raw = new Uint8Array(w * h * 4);
+  fillLoop(L, (y, a, b) => { if (y >= y0 && y < y1) { a = Math.max(a, x0); b = Math.min(b, x1); if (b > a) mask.fill(1, (y - y0) * w + a - x0, (y - y0) * w + b - x0); } });
+  gl.readRenderTargetPixels(depthRT, x0, y0, w, h, raw);
+  const far = new Float32Array(w * h);
+  for (let i = 0, o = 0; i < far.length; i++, o += 4) far[i] = raw[o + 3] ? lo + (hi - lo) * (raw[o] + raw[o + 1] / 255 + raw[o + 2] / 65025) / 255 : -1;
+  const M = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).elements, eye = cam.position, slack = model.ball.radius * .003;
+  const { P, U } = model, q = new Float64Array(9), c = new Float64Array(9); let count = 0;
+  // With mirror on, the model is looked at twice: as it is, and swapped left for right.
+  for (const side of mirror ? [1, -1] : [1]) for (let t = 0; t < model.n; t++) {
+    for (let k = 0, o = t * 9; k < 9; k += 3, o += 3) { q[k] = P[o] * side; q[k + 1] = P[o + 1]; q[k + 2] = P[o + 2]; }
+    const ax = q[3] - q[0], ay = q[4] - q[1], az = q[5] - q[2], bx = q[6] - q[0], by = q[7] - q[1], bz = q[8] - q[2];
+    if (((ay * bz - az * by) * (eye.x - q[0]) + (az * bx - ax * bz) * (eye.y - q[1]) + (ax * by - ay * bx) * (eye.z - q[2])) * side <= 0) continue;   // facing away
+    let lx = Infinity, hx = -Infinity, ly = Infinity, hy = -Infinity, behind = false;
+    for (let k = 0; k < 9; k += 3) {                 // corners on screen: x and y still multiplied by depth, so they stay straight across the texture
+      const X = q[k], Y = q[k + 1], Z = q[k + 2], d = M[3] * X + M[7] * Y + M[11] * Z + M[15];
+      c[k] = (M[0] * X + M[4] * Y + M[8] * Z + M[12] + d) * .5 * RW; c[k + 1] = (M[1] * X + M[5] * Y + M[9] * Z + M[13] + d) * .5 * RH; c[k + 2] = d;
+      if (d <= cam.near) { behind = true; continue; }
+      const sx = c[k] / d, sy = c[k + 1] / d; if (sx < lx) lx = sx; if (sx > hx) hx = sx; if (sy < ly) ly = sy; if (sy > hy) hy = sy;
+    }
+    if (!behind && (hx < x0 || lx > x1 || hy < y0 || ly > y1)) continue;
+    const o = t * 6, u0 = U[o] * N, v0 = U[o + 1] * N, e = U[o + 2] * N - u0, f = U[o + 3] * N - v0, g = U[o + 4] * N - u0, i2 = U[o + 5] * N - v0, det = e * i2 - g * f;
+    if (Math.abs(det) < 1e-9) continue;
+    eachPixel(U, t, (i, px, py) => {
+      if (mark[i]) return;
+      const b = ((px - u0) * i2 - (py - v0) * g) / det, a = ((py - v0) * e - (px - u0) * f) / det, z = 1 - a - b;
+      const d = z * c[2] + b * c[5] + a * c[8]; if (d <= cam.near) return;
+      const sx = Math.floor((z * c[0] + b * c[3] + a * c[6]) / d) - x0, sy = Math.floor((z * c[1] + b * c[4] + a * c[7]) / d) - y0;
+      if (sx < 0 || sy < 0 || sx >= w || sy >= h || !mask[sy * w + sx]) return;
+      let m = -1;                                    // the farthest surface right around this spot: forgiving on steep slopes and edges
+      for (let yy = Math.max(0, sy - 1); yy <= sy + 1 && yy < h; yy++) for (let xx = Math.max(0, sx - 1); xx <= sx + 1 && xx < w; xx++) { const z2 = far[yy * w + xx]; if (z2 > m) m = z2; }
+      if (m < 0 || d <= m + slack) { mark[i] = 1; count++; }
+    });
+  }
+  return count;
+}
+// Scanline fill from Lasso (non-zero winding, sampled at pixel centres).
+let xs = new Float64Array(64), ds = new Int8Array(64);
+function fillLoop(L, span) {
+  const n = L.length; let minY = Infinity, maxY = -Infinity;
+  for (let i = 1; i < n; i += 2) { const y = L[i]; if (y < minY) minY = y; if (y > maxY) maxY = y; }
+  if (xs.length < n) { xs = new Float64Array(n); ds = new Int8Array(n); }
+  for (let y = Math.max(0, Math.floor(minY)), y1 = Math.min(depthRT.height - 1, Math.ceil(maxY)); y <= y1; y++) {
+    const sy = y + .5; let k = 0;
+    for (let i = 0; i < n; i += 2) {
+      const j = i + 2 === n ? 0 : i + 2, ya = L[i + 1], yb = L[j + 1];
+      if ((ya <= sy) === (yb <= sy)) continue;
+      const x = L[i] + (sy - ya) * (L[j] - L[i]) / (yb - ya), d = yb > ya ? 1 : -1;
+      let m = k++;
+      while (m > 0 && xs[m - 1] > x) { xs[m] = xs[m - 1]; ds[m] = ds[m - 1]; m--; }
+      xs[m] = x; ds[m] = d;
+    }
+    let wind = 0, start = 0;
+    for (let c = 0; c < k; c++) {
+      const prev = wind; wind += ds[c];
+      if (prev === 0) start = xs[c];
+      else if (wind === 0) span(y, Math.ceil(start - .5), Math.ceil(xs[c] - .5));
+    }
+  }
+}
+
+// ───────────────────────── Painting ─────────────────────────
+let tool = 'paint', working = [1, 0, 0, 0];          // starts loaded with the first tube
+const loop = [];                                     // the loop being drawn
+function closeLoop() {
+  if (loop.length >= 6 && markLoop(loop)) {
+    if (tool === 'paint') fillMarked(recipeId(working));
+    else {                                           // average the paint inside; bare stone doesn't count
+      const n = new Float64Array(recipes.length), s = [0, 0, 0, 0]; let count = 0;
+      for (let i = 0; i < NN; i++) if (mark[i]) n[ids[i]]++;
+      for (let r = 1; r < n.length; r++) if (n[r]) { count += n[r]; for (let k = 0; k < 4; k++) s[k] += recipes[r][k] * n[r]; }
+      if (count) { setWorking(s.map(x => Math.fround(x / count))); fillMarked(recipeId(working)); }
+    }
+    learned();
+  }
+  loop.length = 0; drawInk();
+}
+const ray = new THREE.Raycaster();
+function cast(x, y) {
+  scene.updateMatrixWorld(); ray.setFromCamera({ x: x / W * 2 - 1, y: 1 - y / H * 2 }, cam);
+  return ray.intersectObject(mesh)[0] || null;
+}
+const idAt = h => ids[src[clamp(Math.floor(h.uv.y * N), 0, N - 1) * N + clamp(Math.floor(h.uv.x * N), 0, N - 1)]];
+const CLOSE = 26;
+function near(x, y) {                                // on the model or just beside it
+  for (const r of [0, CLOSE * .5, CLOSE]) for (let a = 0; a < (r ? 8 : 1); a++) if (cast(x + Math.cos(a * Math.PI / 4) * r, y + Math.sin(a * Math.PI / 4) * r)) return true;
+  return false;
+}
+// A tap swaps one colour for another across a whole part. On a bare part, that is its first coat.
+function coat(h) {
+  if (tool !== 'paint') return;
+  const from = idAt(h), p = model.parts.find(p => h.faceIndex >= p.from && h.faceIndex < p.to);
+  mark.fill(0);
+  for (let t = p.from; t < p.to; t++) eachPixel(model.U, t, i => { if (ids[i] === from) mark[i] = 1; });
+  if (fillMarked(recipeId(working))) learned(true);
+}
+function drawInk() {
+  ictx.setTransform(dpr, 0, 0, dpr, 0, 0); ictx.clearRect(0, 0, W, H);
+  if (loop.length < 4) return;
+  ictx.beginPath(); ictx.moveTo(loop[0], loop[1]);
+  for (let i = 2; i < loop.length; i += 2) ictx.lineTo(loop[i], loop[i + 1]);
+  ictx.closePath(); ictx.lineJoin = 'round';
+  ictx.lineWidth = 3; ictx.strokeStyle = 'rgba(0,0,0,.45)'; ictx.stroke();
+  ictx.lineWidth = 1.25; ictx.strokeStyle = '#fff'; ictx.stroke();
+}
+
+// ───────────────────────── Touch ─────────────────────────
+// On the model, one finger draws. Beside it, one finger turns. Two fingers move and zoom.
+const ptr = new Map(), loupe = $('loupe');
+let act = '', first = null, lastTap = null, lpTimer = 0, gest = null, sampled = null, penSeen = false, penId = -1, spaceDown = false;
+const hub = () => { const a = [...ptr.values()], n = a.length, x = a.reduce((s, p) => s + p.x, 0) / n, y = a.reduce((s, p) => s + p.y, 0) / n; return { x, y, d: a.reduce((s, p) => s + Math.hypot(p.x - x, p.y - y), 0) / n * 2 || 1 }; };
+function addPoint(x, y) {
+  const n = loop.length;
+  if (n && Math.hypot(x - loop[n - 2], y - loop[n - 1]) < .7) return;
+  loop.push(x, y);
+}
+function stopDrawing() { clearTimeout(lpTimer); loop.length = 0; drawInk(); loupe.style.display = 'none'; }
+function pickUp(x, y) {
+  const h = cast(x, y), id = h ? idAt(h) : 0;
+  sampled = id ? recipes[id].slice() : null;
+  loupe.style.background = sampled ? cssOf(sampled) : 'transparent';
+  loupe.style.display = 'block'; loupe.style.transform = `translate(${x}px,${y - 60}px)`;
+}
+function letGo() {                                   // a phone can take a finger away without saying so; forget it, or every later touch waits for it
+  if (!ptr.size && penId === -1) return;
+  stopDrawing(); ptr.clear(); penId = -1; act = ''; gest = null;
+}
+view.addEventListener('lostpointercapture', e => { if (ptr.has(e.pointerId)) letGo(); });
+addEventListener('blur', letGo); addEventListener('pagehide', letGo); document.addEventListener('visibilitychange', () => { if (document.hidden) letGo(); });
+function settle() {                                  // let go close to straight on: settle there
+  const q = Math.PI / 2, th = Math.round(orbit.th / q) * q, ph = Math.round(orbit.ph / q) * q, cap = .13;
+  if (Math.abs(ph - orbit.ph) < cap && Math.abs(th - orbit.th) < cap) fly({ th, ph: clamp(ph, .002, Math.PI - .002) });
+}
+view.addEventListener('pointerdown', e => {
+  e.preventDefault(); closeMenu();
+  if (e.isPrimary && [...ptr.values()].every(p => p.type === e.pointerType)) letGo();   // the only finger on the glass: any other we remember is gone
+  if (!model) return;
+  const pen = e.pointerType === 'pen', x = e.clientX, y = e.clientY;
+  if (pen) { penSeen = true; penId = e.pointerId; if (ptr.size) { stopDrawing(); ptr.clear(); gest = null; } } else if (penId !== -1) return;
+  try { view.setPointerCapture(e.pointerId); } catch {}
+  ptr.set(e.pointerId, { x, y, type: e.pointerType });
+  if (ptr.size === 1) {
+    const hand = e.button === 1 || spaceDown || e.shiftKey, turn = e.button === 2, touchOnly = penSeen && e.pointerType === 'touch';
+    first = { id: e.pointerId, x, y, t: e.timeStamp, on: !!cast(x, y) };
+    act = hand ? 'pan' : turn ? 'turn' : e.altKey ? 'pick' : 'wait';
+    first.then = touchOnly || !near(x, y) ? 'turn' : 'draw';
+    gest = null; loop.length = 0; clearTimeout(lpTimer);
+    if (act === 'pick') pickUp(x, y);
+    if (act === 'wait' && first.on) lpTimer = setTimeout(() => { act = 'pick'; pickUp(first.x, first.y); }, LONG_PRESS_MS);
+  } else {
+    const was = act === 'turn' || act === 'pan'; stopDrawing();
+    act = 'many'; gest = { n: ptr.size, t: first.t, moved: was || !!(gest && gest.moved), from: hub(), ...hub() };
+  }
+});
+view.addEventListener('pointermove', e => {
+  const p = ptr.get(e.pointerId);
+  if (!p) { if (e.pointerType === 'mouse' && model && !e.buttons) view.style.cursor = spaceDown ? 'move' : near(e.clientX, e.clientY) ? 'crosshair' : 'grab'; return; }
+  const x = e.clientX, y = e.clientY, dx = x - p.x, dy = y - p.y;
+  if (act === 'wait') {
+    if (Math.hypot(x - first.x, y - first.y) <= (e.pointerType === 'pen' ? 2 : 5)) return;
+    clearTimeout(lpTimer); act = first.then;
+    if (act === 'draw') addPoint(first.x, first.y);
+  }
+  p.x = x; p.y = y;
+  if (act === 'turn') spin(dx, dy);
+  else if (act === 'pan') pan(dx, dy);
+  else if (act === 'pick') pickUp(x, y);
+  else if (act === 'draw') {
+    const batch = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    if (batch.length > 1) for (const c of batch) addPoint(c.clientX, c.clientY); else addPoint(x, y);
+    drawInk();
+  } else if (act === 'many' && ptr.size === gest.n) {
+    const n = hub(), f = gest.from;
+    if (!gest.moved) { if (Math.hypot(n.x - f.x, n.y - f.y) < 10 && Math.abs(n.d - f.d) < 14) return; gest.moved = true; Object.assign(gest, n); return; }
+    pan(n.x - gest.x, n.y - gest.y); if (gest.n === 2) zoom(gest.d / n.d); Object.assign(gest, n);
+  }
+});
+function lift(e) {
+  if (e.pointerId === penId) penId = -1;
+  if (!ptr.delete(e.pointerId)) return;
+  clearTimeout(lpTimer); const ok = e.type === 'pointerup', was = act;
+  if (was !== 'many') {
+    act = '';
+    if (!ok) stopDrawing();
+    else if (was === 'draw') closeLoop();
+    else if (was === 'turn') settle();
+    else if (was === 'pick') { loupe.style.display = 'none'; if (sampled) { setWorking(sampled); setTool('paint'); } }
+    else if (was === 'wait') {
+      const h = cast(first.x, first.y), t = lastTap;
+      if (h) { lastTap = null; coat(h); }
+      else if (t && e.timeStamp - t.t < 350 && Math.hypot(first.x - t.x, first.y - t.y) < 40) { lastTap = null; goHome(); }   // tap twice beside the model: the whole of it again
+      else lastTap = { t: e.timeStamp, x: first.x, y: first.y };
+    }
+  }
+  if (ptr.size) return;
+  if (was === 'many' && ok && !gest.moved && e.timeStamp - gest.t < 420) { if (gest.n === 2) undo(); if (gest.n === 3) redo(); }
+  act = ''; gest = null;
+}
+view.addEventListener('pointerup', lift); view.addEventListener('pointercancel', lift);
+view.addEventListener('wheel', e => { e.preventDefault(); if (model) zoom(Math.exp(clamp(e.deltaY, -80, 80) * .003)); }, { passive: false });
+for (const t of ['gesturestart', 'gesturechange', 'gestureend', 'contextmenu', 'dblclick']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
+document.addEventListener('touchmove', e => { if (!e.target.closest || !e.target.closest('.scroll')) e.preventDefault(); }, { passive: false });
+
+// ───────────────────────── Light ─────────────────────────
+function toggleLight() { light = !light; wake(); touch(); }
+$('light').onclick = toggleLight;
+
+// ───────────────────────── Tools and menus ─────────────────────────
+const swatches = [...$('swatches').children], well = $('well');
+function refreshWell() {
+  const c = cssOf(working); well.classList.toggle('mix', tool === 'mix'); well.style.background = c; well.querySelector('polygon').setAttribute('fill', c);
+  well.setAttribute('aria-label', tool === 'mix' ? 'Mixing. Tap to paint' : 'Painting. Tap to mix');
+}
+function setWorking(r) { working = [r[0], r[1], r[2], r[3]]; refreshWell(); }
+function setTool(t) { tool = t; refreshWell(); }
+function pickTube(i) { setWorking(PURE[i]); setTool('paint'); }
+function refreshSwatches() { swatches.forEach((s, i) => { s.style.background = cssOf(PURE[i]); }); }
+let refreshQueued = 0;
+function setPaints(p, name) {
+  paints = { c: p.c.slice(), s: p.s.slice() };
+  if (name !== undefined) palName = name;
+  pal = makePalette(paints); cols = recipes.map(r => rgbOf(r[0], r[1], r[2], r[3], pal));
+  refreshSwatches(); refreshWell();
+  if (!refreshQueued) refreshQueued = requestAnimationFrame(() => { refreshQueued = 0; refreshPaint(); });
+}
+swatches.forEach((s, i) => {
+  let timer = 0, held = false;
+  s.addEventListener('pointerdown', () => { held = false; timer = setTimeout(() => { held = true; showPaints(); }, SWATCH_HOLD_MS); });
+  for (const t of ['pointerup', 'pointerleave', 'pointercancel']) s.addEventListener(t, () => clearTimeout(timer));
+  s.addEventListener('click', () => { if (!held) pickTube(i); held = false; });
+});
+const toggleTool = () => setTool(tool === 'paint' ? 'mix' : 'paint');
+well.onclick = toggleTool;
+function setMirror(on) { mirror = on; $('mirror').setAttribute('aria-pressed', on); }
+$('mirror').onclick = () => { setMirror(!mirror); toast(mirror ? 'Mirror on' : 'Mirror off'); touch(); };
+$('menu').onclick = () => overlay ? closeMenu() : showMenu([['New', askNew], ['Save', saveWork], ['Load', showGallery], ['Export', askExport], ['Model', askModel], ['Info', showManual]]);
+const askNew = () => showMenu([['Wipe clean', () => { mark.set(inside); if (!fillMarked(0)) toast('Already bare'); }], ['Cancel', closeMenu]]);
+const askExport = () => showMenu([['3D file', exportGlb], ['Texture', exportTexture], ['Picture', exportPicture]]);
+const askModel = () => showMenu([['Stone Age', () => { autosave().then(() => { location.href = '../stoneage/'; }); }], ['File', () => { $('file').value = ''; $('file').click(); }]]);
+
+let overlay = null;
+function closeMenu() { if (overlay) { overlay.remove(); overlay = null; } }
+function showMenu(items) {
+  closeMenu();
+  overlay = el('div', 'overlay'); overlay.onclick = closeMenu; document.body.appendChild(overlay);
+  const r = $('menu').getBoundingClientRect(), down = root.classList.contains('wide');
+  items.forEach(([label, go], i) => {                // next to the arrow first, then leftward four to a row, then the next row out
+    const b = el('button', 'msq', label), row = Math.floor(i / 4) + 1;
+    b.style.cssText = `left:${r.left - i % 4 * r.width}px;top:${r.top + (down ? row : -row) * r.height}px;width:${r.width}px;height:${r.height}px`;
+    b.onclick = e => { e.stopPropagation(); closeMenu(); go(); };
+    overlay.appendChild(b);
+  });
+}
+function ask(text, options) {
+  const o = el('div', 'ask'), box = el('div'), row = el('div', 'pacts'); box.append(el('p', '', text), row); o.appendChild(box);
+  for (const [label, go] of options) { const b = el('button', '', label); b.onclick = () => { o.remove(); go(); }; row.appendChild(b); }
+  document.body.appendChild(o); row.firstChild.focus({ preventScroll: true });
+}
+let toastTimer = 0;
+function toast(msg, ms = 1300) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer);
+  if (ms) toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+// Two hints, each shown until you have done the thing once.
+let hint = 0; try { hint = +localStorage.getItem('cave-hint') || 0; } catch {}
+const HINTS = ['Draw a shape on the model', 'Tap a part to coat it'];
+function nextHint() { if (hint < HINTS.length) toast(HINTS[hint], 0); }
+function learned(tapped) {
+  if (hint >= HINTS.length) return;
+  if (tapped) hint = 2; else if (hint === 0) hint = 1; else return;
+  try { localStorage.setItem('cave-hint', hint); } catch {}
+  if (hint < HINTS.length) nextHint(); else $('toast').classList.remove('show');
+}
+
+// The Paints sheet. Two triangles show how the paints mix: the three paints in
+// the corners, 1:1 mixes between them, 2:1:1 mixes in the middle, and on the
+// right the same mixes half and half with the fourth paint. Under them the four
+// tubes: tap one for its colour, hold one and drag up or down for its strength.
+const ARROW_RIGHT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#fff" d="M16.5 12 7.5 21V17.9L13.4 12 7.5 6.1V3z"/></svg>';
+const strengthPos = v => (Math.log10(v) - Math.log10(S_MIN)) / (Math.log10(S_MAX) - Math.log10(S_MIN));
+const strengthAt = t => +Math.pow(10, Math.log10(S_MIN) + t * (Math.log10(S_MAX) - Math.log10(S_MIN))).toPrecision(2);
+function showPaints() {
+  closeMenu(); loadPalettes();
+  document.querySelectorAll('.sheet').forEach(x => x.remove());
+  const sheet = el('div', 'sheet'), head = el('div', 'phead'), nameBtn = el('button'), x = el('button', '', 'X');
+  const body = el('div', 'scroll'), col = el('div', 'pbody'), tubes = el('div', 'tubes'), acts = el('div', 'pacts');
+  x.onclick = () => sheet.remove();
+  head.append(nameBtn, x);
+  const NS = 'http://www.w3.org/2000/svg', tris = document.createElementNS(NS, 'svg');
+  tris.setAttribute('class', 'tris'); tris.setAttribute('viewBox', '0 0 300 ' + (300 * Math.sqrt(3)).toFixed(3));
+  col.append(tris, tubes, acts);
+  body.appendChild(col);
+  sheet.append(head, body);
+  document.body.appendChild(sheet);
+
+  // A diamond of two charts sharing one edge, nine triangles each (rows of 1, 3
+  // and 5). Top: red at the tip, yellow left, blue right. Bottom: the same mixes
+  // with the fourth paint, mirrored, so its yellow and blue meet the top ones.
+  const side = 300, a = side / 3, rh = a * Math.sqrt(3) / 2, base = 3 * rh, cx = side / 2, polys = [];
+  for (const white of [0, 0.5]) {
+    const flip = y => white ? 2 * base - y : y;
+    for (let r = 0; r < 3; r++) {
+      const y0 = flip(r * rh), y1 = flip((r + 1) * rh);
+      const add = (pts, w) => {
+        const p = document.createElementNS(NS, 'polygon');
+        p.setAttribute('points', pts.map(q => q[0].toFixed(2) + ',' + q[1].toFixed(2)).join(' '));
+        p.setAttribute('stroke-width', '0.8');
+        const t = w[0] + w[1] + w[2], k = (1 - white) / t;
+        polys.push([p, [w[0] * k, w[1] * k, w[2] * k, white]]);
+        tris.appendChild(p);
+      };
+      for (let k = 0; k <= r; k++) {
+        const xx = cx + (k - r / 2) * a;
+        add([[xx, y0], [xx - a / 2, y1], [xx + a / 2, y1]], [2 - r, r - k, k]);
+      }
+      for (let k = 0; k < r; k++) {
+        const xl = cx + (k - r / 2) * a;
+        add([[xl, y0], [xl + a, y0], [xl + a / 2, y1]], r === 1 ? [2, 1, 1] : k === 0 ? [1, 2, 1] : [1, 1, 2]);
+      }
+    }
+  }
+  const drawCharts = () => {
+    for (const [p, w] of polys) { const c = cssOf(w); p.setAttribute('fill', c); p.setAttribute('stroke', c); }
+  };
+
+  // The four tubes.
+  const tubeEls = paints.c.map((_, i) => {
+    // Each tube is a <label> for its colour input, so a tap opens the picker the
+    // browser's own way (Safari won't open one from code during a touch).
+    const t = el('label', 'tube'), inp = el('input'), lvl = el('i'), num = el('b');
+    inp.type = 'color';
+    inp.setAttribute('aria-label', 'Paint ' + (i + 1));
+    t.append(inp, lvl, num);
+    tubes.appendChild(t);
+    inp.addEventListener('input', () => { paints.c[i] = inp.value.toLowerCase(); changed(); });
+    let timer = 0, held = false, heldEnd = 0, id = -1, y = 0, y0 = 0, t0 = 0;
+    const showLevel = () => {
+      lvl.style.height = (strengthPos(paints.s[i]) * 100).toFixed(1) + '%';
+      num.textContent = String(paints.s[i]);
+    };
+    // After a hold or a drag, the tap that ends it must not open the picker.
+    t.addEventListener('click', e => {
+      if (e.target === inp) return;
+      if (held || t.dataset.moved || performance.now() - heldEnd < 700) e.preventDefault();
+    });
+    t.addEventListener('pointerdown', e => {
+      held = false; id = e.pointerId; y = y0 = e.clientY; t.dataset.moved = '';
+      const sx = e.clientX;
+      clearTimeout(timer);
+      timer = setTimeout(() => {                     // held: the tube becomes a strength slider
+        held = true; y0 = y; t0 = strengthPos(paints.s[i]);
+        try { t.setPointerCapture(id); } catch {}
+        t.classList.add('hold');
+        showLevel();
+      }, SWATCH_HOLD_MS);
+      t.dataset.sx = sx;
+    });
+    t.addEventListener('pointermove', e => {
+      if (e.pointerId !== id) return;
+      y = e.clientY;
+      if (!held) {
+        if (Math.hypot(e.clientX - +t.dataset.sx, y - y0) > 10) { clearTimeout(timer); t.dataset.moved = '1'; }
+        return;
+      }
+      e.preventDefault();
+      // Half speed: dragging the height of the tube moves the strength half of
+      // its range, so sliding the finger sideways off the tube keeps it visible.
+      const pos = Math.min(Math.max(t0 + (y0 - y) / (2 * t.clientHeight), 0), 1);
+      const v = strengthAt(pos);
+      if (v !== paints.s[i]) { paints.s[i] = v; showLevel(); changed(); }
+    });
+    const end = e => {
+      if (e.pointerId !== id) return;
+      clearTimeout(timer); id = -1;
+      if (held) { held = false; heldEnd = performance.now(); t.classList.remove('hold'); render(); }
+    };
+    t.addEventListener('pointerup', end);
+    t.addEventListener('pointercancel', end);
+    return { t, inp, lvl };
+  });
+
+  let drop = null;
+  const closeDrop = () => { if (drop) { drop.remove(); drop = null; } };
+  const choose = name => {
+    closeDrop();
+    setPaints(parsePaints(codeNamed(name)), name);
+    touch(); render();
+  };
+  const openDrop = () => {
+    drop = el('div', 'pdrop');
+    for (const name of ['Default', ...savedPalettes.map(x => x.name)]) {
+      const b = el('button', '', name);
+      let timer = 0, longPress = false;
+      if (name !== 'Default') {                      // hold a saved palette to delete it
+        b.addEventListener('pointerdown', () => {
+          longPress = false;
+          timer = setTimeout(() => { longPress = true; confirmDelete(name); }, SWATCH_HOLD_MS);
+        });
+        for (const t of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(t, () => clearTimeout(timer));
+      }
+      b.onclick = () => { if (!longPress) choose(name); };
+      drop.appendChild(b);
+    }
+    head.appendChild(drop);
+  };
+  nameBtn.onclick = () => { if (drop) closeDrop(); else if (savedPalettes.length) openDrop(); };
+  sheet.addEventListener('pointerdown', e => { if (drop && !drop.contains(e.target) && !nameBtn.contains(e.target)) closeDrop(); });
+
+  const dialog = (build) => {
+    const ov = el('div', 'itemmenu'), box = el('div', 'pform');
+    ov.appendChild(box); sheet.appendChild(ov);
+    build(box, () => ov.remove());
+  };
+  const confirmDelete = name => {
+    closeDrop();
+    dialog((box, close) => {
+      const row = el('div', 'pacts'), no = el('button', '', 'Cancel'), yes = el('button', '', 'Delete');
+      box.append(el('div', 'perr', 'Delete "' + name + '"?'), row);
+      row.append(no, yes);
+      no.onclick = close;
+      yes.onclick = () => {
+        savedPalettes = savedPalettes.filter(x => x.name !== name);
+        storePalettes(); close(); render();
+      };
+    });
+  };
+  const askName = () => dialog((box, close) => {
+    const inp = el('input'), err = el('div', 'perr'), row = el('div', 'pacts');
+    const no = el('button', '', 'Cancel'), yes = el('button', '', 'Save');
+    inp.type = 'text'; inp.maxLength = 24; inp.placeholder = 'Name'; inp.autocomplete = 'off';
+    inp.value = palName === 'Default' ? '' : palName;
+    box.append(inp, err, row);
+    row.append(no, yes);
+    const save = () => {
+      const name = inp.value.trim();
+      if (!name || name.toLowerCase() === 'default') { err.textContent = 'Choose another name'; return; }
+      const code = codeOf(paints), hit = savedPalettes.find(x => x.name === name);
+      if (hit) hit.code = code; else savedPalettes.push({ name, code });
+      storePalettes();
+      palName = name; touch();
+      close(); render();
+    };
+    inp.oninput = () => { err.textContent = ''; };
+    inp.onkeydown = e => { if (e.key === 'Enter') save(); };
+    no.onclick = close; yes.onclick = save;
+    inp.focus();
+  });
+  const share = async btn => {
+    let url = location.origin + location.pathname + '#paints=' + codeOf(paints);
+    if (palName !== 'Default' && !isModified()) url += '&name=' + encodeURIComponent(palName);
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) { navigator.share({ url }).catch(() => {}); return; }
+    try { await navigator.clipboard.writeText(url); btn.textContent = 'Link copied'; setTimeout(() => { btn.textContent = 'Share'; }, 1500); }
+    catch { prompt('Copy this link', url); }
+  };
+
+  let lastActs = '';
+  function render() {
+    nameBtn.innerHTML = '';
+    nameBtn.appendChild(el('span', '', palName));
+    if (savedPalettes.length) nameBtn.insertAdjacentHTML('beforeend', ARROW_RIGHT);
+    tubeEls.forEach(({ t, inp, lvl }, i) => {          // paint fills each tube up to its strength
+      lvl.style.background = cssOf(PURE[i]);
+      lvl.style.height = (strengthPos(paints.s[i]) * 100).toFixed(1) + '%';
+      inp.value = paints.c[i];
+    });
+    // Save and Reset once something has changed; Share whenever there is a palette of your own to send.
+    const mod = isModified(), list = [];
+    if (mod) list.push('Save');
+    if (mod || palName !== 'Default') list.push('Share');
+    if (mod) list.push('Reset');
+    const key = list.join();
+    if (key !== lastActs) {
+      lastActs = key;
+      acts.textContent = '';
+      for (const name of list) {
+        const b = el('button', '', name);
+        b.onclick = name === 'Save' ? askName : name === 'Share' ? () => share(b)
+          : () => { const code = codeNamed(palName); setPaints(parsePaints(code || DEFAULT_CODE), code ? palName : 'Default'); touch(); render(); };
+        acts.appendChild(b);
+      }
+    }
+    drawCharts();
+  }
+  let chartQueued = 0;
+  function changed() {
+    setPaints(paints);
+    touch();
+    if (!chartQueued) chartQueued = requestAnimationFrame(() => { chartQueued = 0; render(); });
+  }
+  render();
+}
+function openSheet(title) {
+  const sheet = el('div', 'sheet'), head = el('header', '', title), x = el('button', '', 'X');
+  const body = el('div', 'scroll');
+  x.onclick = () => sheet.remove();
+  head.appendChild(x);
+  sheet.append(head, body);
+  document.body.appendChild(sheet);
+  return { sheet, body };
+}
+function showManual() {
+  const { body } = openSheet(''), m = el('div', 'manual');
+  const section = (title, paras, rows) => {
+    const d = el('details'), sum = el('summary'), inner = el('div'); sum.innerHTML = ARROW_RIGHT; sum.appendChild(el('span', '', title)); d.append(sum, inner);
+    for (const p of paras) inner.appendChild(el('p', '', p));
+    if (rows) { const dl = el('dl'); for (const [k, v] of rows) dl.append(el('dt', '', k), el('dd', '', v)); inner.appendChild(dl); }
+    m.appendChild(d); return d;
+  };
+  section('The Basics', [
+    'Press one of the four paints, then draw a shape on the model. Everything you can see inside the shape takes that color. What is hidden behind something stays as it was.',
+    'Tap a part to swap the color under your finger for the active one, all over that part. On a bare part, that is a first coat.',
+    'Press the active color to mix (triangle). Now a shape blends the colors inside it, and the mix becomes your active color. Press the triangle to go back to painting.',
+  ]).open = true;
+  section('Turning the Model', [
+    'Drag beside the model to turn it. Let go close to straight on and it settles there.',
+    'Two fingers move and zoom. Tap twice beside the model to see all of it again.',
+  ]);
+  section('Light and Mirror', [
+    'Press the sun to switch the light off and see only your paint. With the light on, paint in full sun is exactly the color in the well.',
+    'The two triangles are the mirror. While it is on, what you paint on one side appears on the other. Mirrored pairs from Stone Age, like arms, always share their paint.',
+  ]);
+  section('Models', [
+    'In Stone Age, choose Paint in the menu to bring a model here. If you change the model later and choose Paint again, you can keep your paint.',
+    'Model, then File, opens an OBJ file from another program. It needs a UV map that fits in one square.',
+    'Export gives you a 3D file with the paint on it (GLB), the texture alone (PNG), or a picture of the model. The texture fits the 3D file that Stone Age exports for the same model.',
+  ]);
+  section('Gestures and Hot Keys', [
+    'Hold on the model to pick up a color. Hold on the palette to change the paints. Palettes you save are shared with Lasso on this device.',
+    'Tap with two fingers to undo, three to redo. The last twenty steps are kept.',
+    'With an Apple Pencil, the pencil paints and a finger turns the model.',
+  ], [['B', 'paint'], ['M', 'mix'], ['X', 'switch between paint and mix'], ['1 2 3 4', 'paints'], ['L', 'light'], ['R', 'mirror'], ['Alt/Option + click', 'pick up a color'], ['Right drag', 'turn'], ['Space + drag', 'move'], ['Scroll, + and -', 'zoom'], ['0', 'see the whole model'], ['Ctrl/Cmd + Z', 'undo (add Shift to redo)'], ['Ctrl/Cmd + S', 'save']]);
+  body.appendChild(m);
+}
+
+// ───────────────────────── Keyboard ─────────────────────────
+addEventListener('keydown', e => {
+  const sheet = document.querySelector('.sheet');
+  if (e.key === 'Escape') { if (sheet) sheet.remove(); else { closeMenu(); if (act === 'draw') { act = 'done'; stopDrawing(); } } return; }
+  if (sheet || document.querySelector('.ask') || !model) return;
+  const k = e.key.toLowerCase();
+  if (e.metaKey || e.ctrlKey) {
+    if (k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); } else if (k === 'y') { e.preventDefault(); redo(); } else if (k === 's') { e.preventDefault(); if (!e.repeat) saveWork(); }
+    return;
+  }
+  if (e.altKey) return;
+  if (k === ' ') { if (e.target.tagName !== 'BUTTON') { e.preventDefault(); spaceDown = true; view.style.cursor = 'move'; } return; }
+  if (k === '=' || k === '+') zoom(.8); else if (k === '-' || k === '_') zoom(1.25);
+  else if (e.repeat) return;
+  else if (k === 'b') setTool('paint'); else if (k === 'm') setTool('mix'); else if (k === 'x') toggleTool();
+  else if (k === 'l') toggleLight(); else if (k === 'r') $('mirror').click();
+  else if (k >= '1' && k <= '4') pickTube(+k - 1); else if (k === '0') goHome();
+});
+addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; view.style.cursor = ''; } });
+addEventListener('blur', () => { spaceDown = false; });
+
+// ───────────────────────── Export ─────────────────────────
+const fileName = ext => (model.name.replace(/[^\p{L}\p{N} _-]/gu, '').replace(/\s+/g, ' ').trim() || 'Untitled') + ext;
+const canvasOf = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const pngOf = c => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(Error('no image')), 'image/png'));
+function textureCanvas() {
+  const c = canvasOf(N, N), g = c.getContext('2d'), d = g.createImageData(N, N), out = new Uint32Array(d.data.buffer);
+  for (let y = 0; y < N; y++) out.set(pix.subarray((N - 1 - y) * N, (N - y) * N), y * N);      // images start at the top, UV maps at the bottom
+  g.putImageData(d, 0, 0); return c;
+}
+async function exportTexture() { try { deliver(new File([await pngOf(textureCanvas())], fileName(' texture.png'), { type: 'image/png' })); } catch { toast('Export failed'); } }
+async function exportGlb() {
+  try {
+    const png = new Uint8Array(await (await pngOf(textureCanvas())).arrayBuffer()), uv = model.U.map((x, i) => i % 2 ? 1 - x : x), n = model.n * 3;
+    const chunks = [model.P, model.Nm, uv].map(a => new Uint8Array(a.buffer, a.byteOffset, a.byteLength)).concat(png), views = []; let at = 0;
+    for (const c of chunks) { views.push({ buffer: 0, byteOffset: at, byteLength: c.length }); at += Math.ceil(c.length / 4) * 4; }
+    for (const v of views.slice(0, 3)) v.target = 34962;
+    const json = {
+      asset: { version: '2.0', generator: 'Cave Painting' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, name: model.name }],
+      meshes: [{ name: model.name, primitives: [{ attributes: { POSITION: 0, NORMAL: 1, TEXCOORD_0: 2 }, material: 0 }] }],
+      materials: [{ name: 'Paint', pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0, roughnessFactor: 1 } }],
+      textures: [{ source: 0, sampler: 0 }], samplers: [{ magFilter: 9728, minFilter: 9987, wrapS: 33071, wrapT: 33071 }], images: [{ bufferView: 3, mimeType: 'image/png', name: 'Paint' }],
+      accessors: [{ bufferView: 0, componentType: 5126, count: n, type: 'VEC3', min: model.box.min.toArray(), max: model.box.max.toArray() }, { bufferView: 1, componentType: 5126, count: n, type: 'VEC3' }, { bufferView: 2, componentType: 5126, count: n, type: 'VEC2' }],
+      bufferViews: views, buffers: [{ byteLength: at }],
+    };
+    let head = new TextEncoder().encode(JSON.stringify(json)); const jl = Math.ceil(head.length / 4) * 4, out = new Uint8Array(12 + 8 + jl + 8 + at), dv = new DataView(out.buffer);
+    out.fill(32, 20, 20 + jl); out.set(head, 20);
+    [[0, 0x46546C67], [4, 2], [8, out.length], [12, jl], [16, 0x4E4F534A], [20 + jl, at], [24 + jl, 0x004E4942]].forEach(([o, v]) => dv.setUint32(o, v, true));
+    chunks.forEach((c, i) => out.set(c, 28 + jl + views[i].byteOffset));
+    deliver(new File([out], fileName('.glb'), { type: 'model/gltf-binary' }));
+  } catch (e) { console.error(e); toast('Export failed'); }
+}
+// The model on black, seen from where you are now. Drawn twice as large and shrunk, for smooth edges.
+function picture(w, h) {
+  const rt = new THREE.WebGLRenderTarget(w * 2, h * 2), was = { ...orbit, t: orbit.t.clone() }, raw = new Uint8Array(w * h * 16);
+  cam.clearViewOffset(); cam.aspect = w / h; Object.assign(orbit, framing(w / h, .92)); aim();
+  shine(); mesh.material = light ? lit : plain; gl.setRenderTarget(rt); gl.setClearColor(0, 1); gl.clear(); gl.render(scene, cam); gl.readRenderTargetPixels(rt, 0, 0, w * 2, h * 2, raw); gl.setRenderTarget(null); gl.setClearColor(0, 0); rt.dispose();
+  Object.assign(orbit, was); size();
+  const big = canvasOf(w * 2, h * 2), g = big.getContext('2d'), d = g.createImageData(w * 2, h * 2);
+  for (let y = 0; y < h * 2; y++) d.data.set(raw.subarray((h * 2 - 1 - y) * w * 8, (h * 2 - y) * w * 8), y * w * 8);
+  g.putImageData(d, 0, 0);
+  const c = canvasOf(w, h), k = c.getContext('2d'); k.imageSmoothingQuality = 'high'; k.drawImage(big, 0, 0, w, h); return c;
+}
+async function exportPicture() { try { deliver(new File([await pngOf(picture(1200, 1500))], fileName('.png'), { type: 'image/png' })); } catch { toast('Export failed'); } }
+async function deliver(file) {
+  if (matchMedia('(pointer:coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file] }); return; }
+    catch (err) {
+      if (err.name === 'AbortError') return;
+      if (err.name === 'NotAllowedError') { showMenu([['Share', () => deliver(file)], ['Cancel', closeMenu]]); return; }
+    }
+  }
+  const a = el('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  toast('Exported ' + file.name);
+}
+
+// ───────────────────────── Save and load ─────────────────────────
+// A saved painting holds its model too, so it opens even if the model has changed since.
+// FORMAT goes up when the shape of a save changes; unpack() must keep reading every older one.
+const FORMAT = 1;
+function packWork() {
+  const runs = [], vals = [];
+  for (let i = 0; i < NN;) { const v = ids[i]; let j = i + 1; while (j < NN && ids[j] === v) j++; runs.push(j - i); vals.push(v); i = j; }
+  return { format: FORMAT, size: N, name: model.name, obj: model.obj, recipes: new Float32Array(recipes.flat()), runs: new Uint32Array(runs), vals: new Uint16Array(vals), paints: codeOf(paints), palName, light, mirror, view: [orbit.th, orbit.ph] };
+}
+function openWork(d) {
+  if (!d || !(d.format <= FORMAT) || d.size !== N || d.runs.length !== d.vals.length || d.recipes.length % 4) throw Error("Couldn't load");
+  let sum = 0; for (const r of d.runs) sum += r;
+  const list = []; for (let i = 0; i < d.recipes.length; i += 4) list.push([...d.recipes.slice(i, i + 4)]);
+  if (sum !== NN || d.vals.some(v => v >= list.length)) throw Error("Couldn't load");
+  const m = readObj(d.obj, d.name);                  // everything is checked before anything is replaced
+  setModel(m);
+  let at = 0; d.runs.forEach((n, i) => { ids.fill(d.vals[i], at, at + n); at += n; });
+  const p = parsePaints(d.paints); setRecipes(list); if (p) setPaints(p, nameFor(d.paints, d.palName));
+  light = d.light !== false; setMirror(d.mirror !== false); if (d.view) { orbit.th = d.view[0]; orbit.ph = d.view[1]; }
+  present();
+}
+function present() { mesh.visible = true; aim(); Object.assign(orbit, fit()); aim(); refreshPaint(); setWorking(PURE[0]); setTool('paint'); }
+function startFresh(m) { setModel(m); ids.fill(0); setRecipes([[0, 0, 0, 0]]); orbit.th = .5; orbit.ph = 1.3; present(); touch(); }
+
+let dbPromise = null;
+const openDB = () => dbPromise || (dbPromise = new Promise((res, rej) => {
+  const r = indexedDB.open('cavepainting', 1);
+  r.onupgradeneeded = () => { for (const s of ['meta', 'data']) if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); };   // only ever adds; never drops saved work
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+}));
+const idb = (stores, mode, fn) => openDB().then(d => new Promise((res, rej) => {
+  const t = d.transaction(stores, mode), r = fn(t);
+  t.oncomplete = () => res(r && r.result); t.onerror = t.onabort = () => rej(t.error);
+}));
+function keepCopy() {
+  const id = 'painting_' + Date.now(), thumb = picture(160, 200).toDataURL('image/png'), data = packWork();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  return idb(['meta', 'data'], 'readwrite', t => { t.objectStore('meta').put({ id, name: model.name, thumb }, id); t.objectStore('data').put(data, id); });
+}
+const saveWork = () => keepCopy().then(() => { unsaved = false; toast('Saved'); }, () => toast("Couldn't save"));
+const readWork = id => idb('data', 'readonly', t => t.objectStore('data').get(id));
+async function showGallery() {
+  let saves = []; try { saves = await idb('meta', 'readonly', t => t.objectStore('meta').getAll()) || []; } catch {}
+  saves.sort((a, b) => a.id < b.id ? 1 : -1);
+  const { sheet, body } = openSheet('Load'), grid = el('div', 'grid'); body.appendChild(grid);
+  const showEmpty = () => { if (!grid.children.length) grid.appendChild(el('div', 'empty', 'No saved paintings yet.')); };
+  for (const s of saves) {
+    const cell = el('button', 'cell'), im = el('img'); im.src = s.thumb; im.alt = s.name; cell.appendChild(im); grid.appendChild(cell);
+    cell.onclick = () => {
+      const menu = el('div', 'itemmenu'), stack = el('div');
+      const actions = {
+        Load: async () => {
+          const go = async () => { try { openWork(await readWork(s.id)); touch(); unsaved = false; sheet.remove(); } catch { toast("Couldn't load"); } };
+          if (unsaved && isPainted()) ask('Save the painting you have open first?', [['Save', () => keepCopy().then(go, () => toast("Couldn't save"))], ["Don't save", go]]); else go();
+        },
+        Delete: () => { idb(['meta', 'data'], 'readwrite', t => { t.objectStore('meta').delete(s.id); t.objectStore('data').delete(s.id); }).then(() => { cell.remove(); showEmpty(); }, () => toast("Couldn't delete")); },
+        Cancel: () => {},
+      };
+      for (const name of Object.keys(actions)) { const b = el('button', '', name); b.onclick = () => { menu.remove(); actions[name](); }; stack.appendChild(b); }
+      menu.appendChild(stack); sheet.appendChild(menu);
+    };
+  }
+  showEmpty();
+}
+// The painting in progress is kept automatically.
+let changed = false, unsaved = false, saveTimer = 0;
+function touch() { changed = unsaved = true; clearTimeout(saveTimer); saveTimer = setTimeout(autosave, 1500); }
+function autosave() {
+  clearTimeout(saveTimer); if (!changed || !model) return Promise.resolve();
+  changed = false; const d = packWork();
+  return idb('data', 'readwrite', t => t.objectStore('data').put(d, '_current')).catch(() => { changed = true; });
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) autosave(); });
+addEventListener('pagehide', autosave);
+
+// ───────────────────────── Models coming in ─────────────────────────
+function takeModel(m) {
+  if (model && m.obj === model.obj) { model.name = m.name; return; }
+  if (!model || !isPainted()) return startFresh(m);
+  const fresh = () => keepCopy().then(() => { startFresh(m); toast('Your last painting is under Load', 2600); }, () => ask("The painting you have open couldn't be saved. Replace it anyway?", [['Keep it', () => {}], ['Replace', () => startFresh(m)]]));
+  const same = m.parts.some(p => model.parts.some(q => q.name === p.name));
+  if (!same) return fresh();
+  ask('This model is different from the one you were painting. Is it a new version of it?', [['Keep my paint', () => { carryPaint(m); goHome(); touch(); }], ['Start fresh', fresh]]);
+}
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { takeModel(readObj(await f.text(), f.name.replace(/\.obj$/i, ''))); } catch (err) { toast(err.message || 'That file could not be read', 2600); }
+});
+const handed = () => new Promise(ok => {             // Stone Age leaves the model in this browser's storage, then opens this page
+  try {
+    const r = indexedDB.open('stoneage-to-paint', 1); r.onerror = () => ok(null); r.onupgradeneeded = () => r.result.createObjectStore('model');
+    r.onsuccess = () => { const t = r.result.transaction('model', 'readwrite'), s = t.objectStore('model'), g = s.get('now'); s.delete('now'); t.oncomplete = () => { r.result.close(); ok(g.result); }; t.onabort = () => ok(null); };
+  } catch { ok(null); }
+});
+async function fromStoneAge() {
+  const d = await handed(); if (!d || typeof d.obj !== 'string') return;
+  try { takeModel(readObj(d.obj, String(d.name || 'Untitled').slice(0, 40))); } catch (e) { toast(e.message, 2600); }
+}
+addEventListener('pageshow', e => { if (e.persisted) fromStoneAge(); });
+
+// ───────────────────────── Start ─────────────────────────
+function size() {
+  W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2.5);
+  const wide = W >= 700 || W > H, sq = Math.round(wide ? Math.min(84, W / 9.2, H * .2) : Math.min(W / 4, H * .145)), row = !wide && sq >= W / 4 - 1 ? W : sq * 4;
+  root.classList.toggle('wide', wide); root.style.setProperty('--sq', sq + 'px'); root.style.setProperty('--row', row + 'px'); root.style.setProperty('--foot', (wide ? 0 : sq) + 'px');
+  pad = { top: $('swatches').getBoundingClientRect().bottom, bottom: wide ? 0 : H - $('tools').getBoundingClientRect().top + 26 };
+  gl.setPixelRatio(dpr); gl.setSize(W, H, false); ink.width = Math.round(W * dpr); ink.height = Math.round(H * dpr);
+  cam.aspect = W / H; cam.setViewOffset(W, H, 0, (pad.bottom - pad.top) / 2, W, H); aim(); drawInk();
+}
+addEventListener('resize', () => { closeMenu(); size(); });
+refreshSwatches(); refreshWell(); setMirror(true); size();
+(function tick() { requestAnimationFrame(tick); if (dirty && model) { dirty = false; render(); } })();
+function readLink(hash) {                            // #paints=<code>&name=<name>, the same links Lasso shares
+  if (!hash.startsWith('#paints=')) return null;
+  const [code, rest] = hash.slice(8).split('&name='), p = parsePaints(code); if (!p) return null;
+  let name = ''; try { name = decodeURIComponent(rest || '').trim().slice(0, 24); } catch {}
+  return { p, name };
+}
+function openLink() { const l = readLink(location.hash); if (!l) return; history.replaceState(null, '', location.pathname + location.search); setPaints(l.p, nameFor(codeOf(l.p), l.name || 'Shared')); touch(); showPaints(); }
+addEventListener('hashchange', openLink);
+(async () => {
+  try { const d = await readWork('_current'); if (d) { openWork(d); unsaved = true; } } catch (e) { console.warn(e); }
+  await fromStoneAge();
+  if (!model) { try { startFresh(readObj(await (await fetch('sample.obj')).text(), 'Sample')); changed = unsaved = false; } catch { toast('Choose Model in the menu to begin', 0); } }
+  openLink(); nextHint();
+})();
+
+// Small hook for automated checks.
+window.__cave = { N, ids, pix, inside, mark, orbit, undo, redo, aim, packWork, openWork, setWorking, textureCanvas, picture, readObj, carryPaint, takeModel, model: () => model, recipes: () => recipes, state: () => ({ tool, working, light, mirror, undo: undoStack.length, redo: redoStack.length, act }) };
+})();
+</script>
+</body>
+</html>
