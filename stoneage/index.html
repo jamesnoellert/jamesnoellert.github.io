@@ -35,7 +35,10 @@ svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke
 #dock{position:fixed;left:0;right:0;bottom:0;margin:auto;max-width:440px;padding:0 12px max(12px,env(safe-area-inset-bottom));pointer-events:none}
 #deck{position:relative;display:flex;justify-content:space-between;align-items:center;height:var(--dial);margin-bottom:8px}
 #dial{position:absolute;left:50%;top:0;margin-left:calc(var(--dial)/-2);width:var(--dial);height:var(--dial);display:block}
-#axes{position:absolute;right:0;bottom:0;pointer-events:auto}
+#axes,#solo{position:absolute;right:0;bottom:0;pointer-events:auto}
+#solo{right:auto;left:0}
+#solo2{position:fixed;left:12px;bottom:calc(env(safe-area-inset-bottom) + var(--sq) + 12px)}
+html.wide #solo2{left:max(12px,env(safe-area-inset-left));bottom:calc(env(safe-area-inset-bottom) + 12px)}
 .end{display:grid;gap:5px;pointer-events:auto;text-align:center;font-size:13px;position:relative}
 .end button{width:46px;height:46px}
 .row{display:flex;gap:8px;height:50px;justify-content:center}
@@ -81,8 +84,23 @@ input[type=range]::-moz-range-thumb{width:28px;height:28px;border-radius:50%;bac
 html.wide #swatches{top:auto;bottom:env(safe-area-inset-bottom);margin:0;left:calc(50% + var(--sq)*.25)}
 html.wide #tools{margin:0;left:calc(50% - var(--sq)*4.25)}
 body.paint #dock{visibility:hidden}
-body.paint #say{top:auto;right:20px;bottom:calc(env(safe-area-inset-bottom) + var(--sq) + 12px)}
+body.paint #say{top:auto;left:72px;right:72px;min-height:37px;bottom:calc(env(safe-area-inset-bottom) + var(--sq) + 12px)}
 #loupe{position:fixed;left:0;top:0;width:72px;height:72px;margin:-36px 0 0 -36px;border-radius:50%;border:3px solid #fff;box-shadow:0 2px 4px rgba(0,0,0,.5);pointer-events:none}
+/* your models: a page of pictures, buttons at the bottom like everywhere else */
+#lib{position:fixed;inset:0;z-index:8;background:#000;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 max(12px,env(safe-area-inset-bottom))}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 12px;max-width:760px;margin:0 auto;padding:14px 12px}
+.shelf .pic{width:100%;aspect-ratio:1;background:var(--deep);overflow:hidden}
+.shelf .pic[aria-current=true]{box-shadow:0 0 0 3px var(--hot)}
+.shelf img{width:100%;height:100%;display:block}
+.tag{display:flex;align-items:center;padding-left:4px}
+.tag span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tag button{width:44px;height:44px;background:none;flex:none}
+#lib p{margin:8px 20px;color:var(--soft);font-size:13px;text-align:center;text-wrap:balance}
+#lib .row{justify-content:space-between;width:100%;max-width:440px;margin:0 auto;padding:0 12px}
+#ask{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.7);display:grid;place-items:center;padding:20px}
+#ask>div{background:#1c1c1c;border-radius:18px;padding:18px 14px 14px;width:min(100%,320px);display:grid;gap:8px}
+#ask p{margin:0 6px 8px;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+#ask button{height:50px;font-size:15px}
 .sheet{font-weight:600}
 .sheet button{background:#000;color:#fff;border-radius:0;display:block;width:100%}
 .sheet svg{stroke:none}
@@ -135,6 +153,7 @@ body.paint #say{top:auto;right:20px;bottom:calc(env(safe-area-inset-bottom) + va
   </div>
   <div id="deck">
     <canvas id="dial" aria-hidden="true"></canvas>
+    <button class="sq" id="solo" aria-label="Show only this part"><svg viewBox="0 0 24 24"><path d="M4 10.500a6.500 6.500 0 1 0 13 0 6.500 6.500 0 1 0-13 0M15.500 15.500 21 21"/></svg></button>
     <button class="sq" id="axes"><svg viewBox="0 0 24 24"><path id="axPic"/></svg></button>
     <div class="end" id="endHi" data-end="1" role="group" aria-label="Top end"><span>Top</span></div>
     <div class="end" id="endLo" data-end="0" role="group" aria-label="Bottom end"><span>Bottom</span></div>
@@ -164,17 +183,19 @@ body.paint #say{top:auto;right:20px;bottom:calc(env(safe-area-inset-bottom) + va
   <button id="mirror" aria-label="Mirror left and right"><svg viewBox="0 0 24 24"><path d="M10.500 3v18H1z"/><path class="off" d="M13.500 3v18H23z"/></svg></button>
   <button id="well"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="50,0 0,100 100,100"/></svg></button>
 </div>
+<button class="sq" id="solo2" aria-label="Show only this part"><svg viewBox="0 0 24 24"><path d="M4 10.500a6.500 6.500 0 1 0 13 0 6.500 6.500 0 1 0-13 0M15.500 15.500 21 21"/></svg></button>
 <div id="loupe" hidden></div>
 <div id="say" role="status"></div>
 
 <div class="pop" id="menu">
   <input id="name" aria-label="Model name" maxlength="40" spellcheck="false" autocomplete="off">
   <button id="fresh"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4"/></svg>New</button>
-  <button id="open"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11z"/></svg>Load</button>
-  <button id="save"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M4 20h16"/></svg>Save</button>
+  <button id="models"><svg viewBox="0 0 24 24"><path d="M4 4h6.500v6.500H4zM13.500 4H20v6.500h-6.500zM4 13.500h6.500V20H4zM13.500 13.500H20V20h-6.500z"/></svg>Models</button>
   <button id="export"><svg viewBox="0 0 24 24"><path d="m12 3 8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/></svg>Export 3D file</button>
+  <button id="save"><svg viewBox="0 0 24 24"><path d="M12 15V4M7 8l5-5 5 5M4 14v6h16v-6"/></svg>Back up</button>
+  <button id="open"><svg viewBox="0 0 24 24"><path d="M3 19V5h6l2 3h10v11z"/></svg>Load a backup</button>
   <button id="wipe"><svg viewBox="0 0 24 24"><path d="M20 4 10.500 13.500M9 12.500c-3 0-4 2-4 4 0 1.500-1 2.500-2 3 4 1 8.500 0 8.500-4 0-1.500-1-3-2.500-3z"/></svg>Remove paint</button>
-  <div id="tips">Two-finger tap: undo<br>Three-finger tap: redo<br>In paint, hold the model to pick up a color, or hold a paint to change it</div>
+  <div id="tips">Two-finger tap: undo<br>Three-finger tap: redo<br>In edit, hold, then draw around points<br>In paint, hold the model to pick up a color, hold beside it to paint right through, hold a paint to change it</div>
 </div>
 <div class="pop" id="part">
   <button id="copy"><svg viewBox="0 0 24 24"><path d="M8 8h12v12H8zM16 8V4H4v12h4"/></svg>Duplicate</button>
@@ -663,6 +684,7 @@ const CUBE=cubeShape();
 const view=$('view'), dial=$('dial'), dctx=dial.getContext('2d');
 const gl = new THREE.WebGLRenderer({canvas:view,antialias:true,alpha:true});
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35,1,.05,200);
+const view0 = cam;
 const orbit = {t:V(0,1.45,0), r:11, th:.72, ph:1.2, ox:0, oy:0};   // ox, oy: how far the middle of the picture sits from the middle of the screen
 const FLIP = new THREE.Matrix4().makeScale(-1,1,1);
 
@@ -689,7 +711,7 @@ function bounds(){
   if(box.isEmpty()) box.set(V(-1,-1,-1),V(1,1,1));
   return box.getBoundingSphere(b);
 }
-function shine(){                                // the sun rides with the view: always top left, about two thirds from the front
+function shine(cam=view0){                                // the sun rides with the view: always top left, about two thirds from the front
   const b=bounds(), R=b.radius, k=sun.shadow.camera;
   sun.target.position.copy(b.center); sun.position.copy(V(-.66,.6,.62).normalize().applyQuaternion(cam.quaternion)).multiplyScalar(R*2).add(b.center);
   k.left=k.bottom=-R; k.right=k.top=R; k.near=R*.9; k.far=R*3.1; k.updateProjectionMatrix(); sun.shadow.normalBias=R*.006;
@@ -719,6 +741,7 @@ const round1=new THREE.CircleGeometry(1,96), reach=[false,true].map((edge,i)=>{ 
 reach[1].instanceMatrix=reach[0].instanceMatrix;
 
 /* ---------- parts ---------- */
+let solo=false, wide=null;                       // solo: only the selected part is on show
 let parts=[], nextId=1, mode='object', draft=null, active=null, softness=.33, home=null;
 const AXES=[V(1),V(0,1),V(0,0,1)];
 const aspect = m => { const x=V(),y=V(),z=V(); m.extractBasis(x,y,z); return (x.length()+z.length())/2/Math.max(1e-6,y.length()); };
@@ -793,12 +816,13 @@ function place(p){
   p.all.forEach(o=>{ o.matrix.copy(o===p.twin||o===p.hull2?f:p.m); o.matrixWorldNeedsUpdate=true; });
   wake();
 }
-function dress(){                                // object mode arranges everything; edit mode shows one part and nothing else
-  const ed=mode==='edit', pt=mode==='paint';
+const stage = () => solo&&active?[active]:parts;
+function dress(){                                // everything is there for context unless you ask for one part alone
+  if(!active) solo=false; const ed=mode==='edit', pt=mode==='paint';
   for(const p of parts){
     const on=p===active;
-    p.lit.color.copy(mode==='add'&&!on?DIM:FULL); p.mesh.material=p.twin.material=pt&&!light?p.flat:p.lit; p.ghost.visible=p===draft;
-    p.mesh.visible=!ed||on; p.twin.visible=p.pair&&!ed; p.hull.visible=on&&!ed&&!pt; p.hull2.visible=on&&!ed&&!pt&&p.pair;
+    p.lit.color.copy((ed||mode==='add')&&!on?DIM:FULL); p.mesh.material=p.twin.material=pt&&!light?p.flat:p.lit; p.ghost.visible=p===draft;
+    p.mesh.visible=!solo||on; p.twin.visible=p.pair&&(solo?on&&!ed:true); p.hull.visible=on&&!ed&&!(pt&&solo); p.hull2.visible=p.hull.visible&&p.pair;
     p.lines.visible=p.dots.visible=on&&ed;
   }
   if(ed) weigh(); else reach.forEach(o=>o.visible=false);
@@ -1042,27 +1066,64 @@ function paintFor(pid,t){
   if(q.raw){ const n=revive(q.raw,t); if(!n) return null; n.pid=pid; store1.set(pid,n); q=n; }
   return q.t===t?q:null;
 }
-/* Paint is kept in the browser's database, because it is too big for the place the model is kept. The paint goes in first, then the model that names it, so neither is ever without the other. */
-const safe=new Set(); let keeping=false, warned=false;
-const disk=(how,work)=>new Promise((ok,no)=>{ const r=indexedDB.open('stoneage',1); r.onupgradeneeded=()=>r.result.createObjectStore('paint'); r.onerror=()=>no(r.error);
-  r.onsuccess=()=>{ const t=r.result.transaction('paint',how), out={}; t.oncomplete=()=>{ r.result.close(); ok(out); }; t.onabort=t.onerror=()=>{ r.result.close(); no(t.error); }; work(t.objectStore('paint'),out); }; });
-const keepModel=()=>{ try{ localStorage.setItem(KEY,past[at]); }catch(e){} };
-async function keepPaint(){
-  if(keeping) return; keeping=true;
-  for(;;){
-    const s=past[at], ids=named(s);
-    if(ids.length) try{ await disk('readwrite',o=>ids.forEach(k=>{ const g=o.getKey(k); g.onsuccess=()=>{ const q=store1.get(k); if(g.result===undefined&&q) o.put(flatten(q),k); }; })); ids.forEach(k=>safe.add(k)); }
-      catch(e){ if(!warned){ warned=true; tell('This browser is not keeping your paint. Use Save'); } }
-    if(s===past[at]){ keepModel(); break; }
-  }
-  keeping=false;
+/* Every model lives in the browser's database, with its paint beside it. A model and the paint it names go in together or not at all, so neither is ever without the other.
+   The model you are on is also noted in the quick, small place (localStorage), in case the phone closes the app before the database is done. */
+const safe=new Set(), newId=()=>'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+let cur={id:'',at:0,thumb:'',paints:''}, kept=0, want=false, saving=null, warned=false, sketch=0;
+const disk=(how,work)=>new Promise((ok,no)=>{ const r=indexedDB.open('stoneage',2); r.onupgradeneeded=()=>{ const d=r.result, has=n=>d.objectStoreNames.contains(n); if(!has('paint')) d.createObjectStore('paint'); if(!has('models')) d.createObjectStore('models',{keyPath:'id'}); }; r.onerror=()=>no(r.error);
+  r.onsuccess=()=>{ const d=r.result, out={}; d.onversionchange=()=>d.close(); try{ const t=d.transaction(['paint','models'],how); t.oncomplete=()=>{ d.close(); ok(out); }; t.onabort=t.onerror=()=>{ d.close(); no(t.error); }; work(t.objectStore('paint'),t.objectStore('models'),out); }catch(e){ d.close(); no(e); } }; });
+const get=(store,k,out,as=k)=>{ const g=k===undefined?store.getAll():store.get(k); g.onsuccess=()=>{ out[as]=g.result; }; };
+const allModels=async()=>((await disk('readonly',(p,m,o)=>get(m,undefined,o,'all'))).all||[]).sort((a,b)=>b.at-a.at);
+const paintOf=ids=>disk('readonly',(p,m,o)=>ids.forEach(k=>get(p,k,o)));
+const write=(recs,paint)=>disk('readwrite',(P,M)=>{ for(const k of new Set(recs.flatMap(r=>named(r.parts)))){ const g=P.getKey(k); g.onsuccess=()=>{ if(g.result===undefined){ const q=paint(k); if(q) P.put(q,k); } }; } recs.forEach(r=>M.put(r)); });
+const record=()=>({id:cur.id,name:title,at:cur.at,thumb:cur.thumb,paints:PAL.code(),parts:past[at]});
+function jot(r){ try{ localStorage.setItem(KEY,r.parts); localStorage.setItem(KEY+'-name',r.name); localStorage.setItem(KEY+'-paints',r.paints); localStorage.setItem(KEY+'-open',JSON.stringify({id:r.id,at:r.at})); }catch(e){} }
+function store(){                                // after every change. An empty model is not worth a place on the shelf until something is in it
+  if(!cur.id){ if(past[at]==='[]') return; cur.id=newId(); if(navigator.storage&&navigator.storage.persist) navigator.storage.persist().catch(()=>{}); }
+  cur.at=Math.max(Date.now(),cur.at+1); cur.paints=PAL.code(); const r=record(); if(named(r.parts).every(k=>safe.has(k))) jot(r);
+  keep(); clearTimeout(sketch); sketch=setTimeout(picture1,900);
 }
-async function recall(json){                     // on opening: fetch the paint this model names, and clear out what nothing names any more
-  const ids=named(json); try{
-    const got=await disk('readwrite',(o,out)=>{ ids.forEach(k=>{ const g=o.get(k); g.onsuccess=()=>{ out[k]=g.result; }; }); const a=o.getAllKeys(); a.onsuccess=()=>a.result.forEach(k=>{ if(!ids.includes(k)) o.delete(k); }); });
-    for(const k of ids) if(got[k]){ store1.set(k,{raw:got[k]}); safe.add(k); }
-  }catch(e){}
+function keep(){ want=true; return saving||(saving=run()); }
+async function run(){
+  let ok=true;
+  while(want){ want=false; const r=record(); ok=true;
+    try{ await write([r],k=>{ const q=store1.get(k); return q&&flatten(q); }); named(r.parts).forEach(k=>safe.add(k)); kept=r.at; jot(r); warned=false; }
+    catch(e){ ok=false; if(!named(r.parts).length) jot(r); if(!warned){ warned=true; ask('This browser could not save your model. It may be out of space, or in private browsing. Back it up before you close the app.',['OK']); } } }
+  saving=null; return ok;
 }
+async function settled(){                        // everything on this model is written down. Nothing may replace it before that
+  if(!cur.id) return true; clearTimeout(sketch); drawThumb(); return await keep()||(await ask('This model could not be saved, so opening another would lose it.',['Stay here','Open anyway']))===1;
+}
+function picture1(){ if(!cur.id||document.hidden) return; if(draft||hold||gest){ sketch=setTimeout(picture1,900); return; } if(drawThumb()) keep(); }
+let thumbRT=null, thumbOf='';
+function drawThumb(){                            // the picture on the shelf: the whole model, always from the same side
+  const key=cur.id+past[at]+PAL.code(); if(draft||hold||key===thumbOf) return false; thumbOf=key; if(!parts.length){ cur.thumb=''; return true; }
+  const N=448, was=[mode,active,solo], c=new THREE.PerspectiveCamera(28,1,.05,400), box=new THREE.Box3(), pts=parts.flatMap(p=>real(p.pos,p.m).flatMap(v=>p.pair?[v,v.clone().setX(-v.x)]:[v])), k=Math.tan(14*Math.PI/180); pts.forEach(v=>box.expandByPoint(v));
+  const mid=box.getCenter(V()), dir=V(.42,.3,.86).normalize(); c.position.copy(dir); c.lookAt(0,0,0); const q=c.quaternion.clone().invert(); let far=.2;
+  for(const v of pts){ const u=v.clone().sub(mid).applyQuaternion(q); far=Math.max(far,Math.max(Math.abs(u.x),Math.abs(u.y))/k/.9+u.z); }
+  c.position.copy(dir).multiplyScalar(far).add(mid); c.near=far*.02; c.far=far*3; c.updateProjectionMatrix(); c.updateMatrixWorld();
+  mode='object'; active=null; dress(); shine(c); thumbRT=thumbRT||new THREE.WebGLRenderTarget(N,N); const px=new Uint8Array(N*N*4);
+  gl.setRenderTarget(thumbRT); gl.clear(); gl.render(scene,c); gl.readRenderTargetPixels(thumbRT,0,0,N,N,px); gl.setRenderTarget(null); [mode,active,solo]=was; dress();
+  const a=document.createElement('canvas'), b=document.createElement('canvas'); a.width=a.height=N; b.width=b.height=N/2; const x=a.getContext('2d'), im=x.createImageData(N,N), y=b.getContext('2d');
+  for(let r=0;r<N;r++) im.data.set(px.subarray((N-1-r)*N*4,(N-r)*N*4),r*N*4); x.putImageData(im,0,0); y.fillStyle='#161616'; y.fillRect(0,0,N/2,N/2); y.imageSmoothingQuality='high'; y.drawImage(a,0,0,N/2,N/2); cur.thumb=b.toDataURL('image/jpeg',.86); return true;
+}
+function enter(r,paint={},still=false){          // put a model on the table. Its history starts here
+  clearTimeout(sketch); parts.forEach(drop); parts=[]; active=null; draft=null; hold=null; solo=false; wide=home=null; mode='object'; pop=''; store1.clear(); safe.clear();
+  if(r.paints) PAL.use(r.paints); recipes=[[0,0,0,0]]; known=new Map([['0,0,0,0',0]]); cols=[PAL.rgb([0,0,0,0])];
+  for(const k of named(r.parts)) if(paint[k]){ store1.set(k,{raw:paint[k]}); safe.add(k); }
+  title=r.name||'Untitled'; cur={id:r.id||'',at:r.at||0,thumb:r.thumb||'',paints:PAL.code()}; kept=cur.at; thumbOf='';
+  try{ load(r.parts); }catch(e){ console.error(e); parts.forEach(drop); parts=[]; cur.id=''; load('[]'); }   // unreadable: leave what is stored alone
+  past=[dump()]; at=0; forget(); tubes(); if(!still) fit(parts);
+}
+async function openModel(id){
+  if(id===cur.id) return true; if(!await settled()) return false;
+  const r=(await disk('readonly',(p,m,o)=>get(m,id,o,'r'))).r; if(!r) throw Error('gone'); const p=await paintOf(named(r.parts)); enter(r,p); jot(record()); return true;
+}
+async function fresh(){ if(!await settled()) return false; enter({name:'Untitled',parts:'[]',paints:PAL.code()}); jot(record()); return true; }
+document.addEventListener('visibilitychange',async()=>{   // the same model was worked on in another tab: take up the newer one
+  if(document.hidden||!cur.id||saving||kept!==cur.at) return;
+  try{ const id=cur.id, r=(await disk('readonly',(p,m,o)=>get(m,id,o,'r'))).r; if(!r||r.at<=cur.at) return; const p=await paintOf(named(r.parts)); if(id===cur.id&&r.at>cur.at&&!draft&&!hold&&!saving){ enter(r,p,true); tell('Updated from another tab'); } }catch(e){}
+});
 
 /* ---------- history, autosave, files ---------- */
 let past=[], at=-1, title='Untitled';
@@ -1070,8 +1131,7 @@ try{ world3=localStorage.getItem(KEY+'-axes')==='global'; }catch(e){}
 const r4 = x => Math.round(x*1e4)/1e4;
 const pure = p => ({id:p.id,type:p.type,k:p.k,ends:p.type==='cyl'?[p.t.lo,p.t.hi]:undefined,H:p.t.H,pair:p.pair,esym:p.esym,m:p.m.toArray().map(x=>Math.round(x*1e6)/1e6),off:p.off.some(x=>Math.abs(x)>1e-5)?[...p.off].map(r4):undefined,paint:nameOf(p.paint)});
 const dump = () => JSON.stringify(parts.map(pure));
-function store(){ try{ localStorage.setItem(KEY+'-name',title); }catch(e){} if(named(past[at]).every(k=>safe.has(k))) keepModel(); keepPaint(); }
-function storePal(){ try{ localStorage.setItem(KEY+'-paints',PAL.code()); }catch(e){} }
+function storePal(){ if(PAL.code()!==cur.paints) store(); }
 function commit(){
   const s=dump(); if(s===past[at]) return ui();
   past=past.slice(0,at+1); past.push(s); if(past.length>80) past.shift(); at=past.length-1; forget(); store(); ui();
@@ -1096,9 +1156,70 @@ function step(d){
   tell(d<0?'Undo':'Redo');
 }
 const fileName = () => title.replace(/[^\p{L}\p{N} _-]/gu,'').replace(/\s+/g,' ').trim()||'Untitled';
-function give(ext,text,type){
-  const a=document.createElement('a'), u=URL.createObjectURL(text instanceof Blob?text:new Blob([text],{type})); a.href=u; a.download=fileName()+ext;
-  document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),3e4); return a.download;
+async function deliver(file){                     // a phone asks where it should go, and says whether it went. A computer just downloads it
+  if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files:[file]})) for(;;){
+    try{ await navigator.share({files:[file]}); return 'sent'; }
+    catch(e){ if(e.name==='AbortError') return ''; if(e.name!=='NotAllowedError') break; if(await ask(file.name+' is ready.',['Cancel','Save it'])!==1) return ''; }   // it took a moment, so the phone wants a fresh tap
+  }
+  const a=document.createElement('a'), u=URL.createObjectURL(file); a.href=u; a.download=file.name; document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(u),3e4); return 'down';
+}
+const send=(name,data,type='application/octet-stream')=>deliver(new File([data],name,{type}));
+function ask(text,choices){                      // a question in the middle of the screen; the answer is which button
+  return new Promise(ok=>{ const o=document.createElement('div'), b=document.createElement('div'), p=document.createElement('p'); o.id='ask'; o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); p.textContent=text; b.append(p); o.append(b);
+    choices.forEach((c,i)=>{ const k=document.createElement('button'); k.textContent=c; k.onclick=()=>{ o.remove(); ok(i); }; b.append(k); }); document.body.append(o); });
+}
+async function backup(){
+  pop=''; ui(); let all=[], paint={}; if(cur.id) drawThumb();
+  if(cur.id) await keep();
+  try{ all=await allModels(); const ids=[...new Set(all.flatMap(r=>named(r.parts)))]; paint=await paintOf(ids); }catch(e){}
+  if(cur.id&&!all.some(r=>r.id===cur.id&&r.at===cur.at)){ const r=record(); all=[r,...all.filter(q=>q.id!==r.id)]; named(r.parts).forEach(k=>{ if(store1.get(k)) paint[k]=flatten(store1.get(k)); }); }   // the database is failing: still save what is on the table
+  if(!all.length) return tell('No models to back up yet');
+  const d=new Date(), two=n=>String(n).padStart(2,'0'), name=`Stone Age ${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())} ${two(d.getHours())}${two(d.getMinutes())}.stone`, n=all.length+(all.length>1?' models':' model');
+  const how=await send(name,JSON.stringify({app:'Stone Age',version:3,models:all.map(r=>({...r,parts:JSON.parse(r.parts)})),paint}));
+  if(how) try{ localStorage.setItem(KEY+'-backup',Date.now()); }catch(e){}
+  tell(how==='sent'?'Backed up '+n:how?'Downloaded a backup of '+n:'Not backed up');
+}
+async function bringIn(f){                       // a file only ever adds models; nothing here is replaced
+  const b=new Uint8Array(await f.arrayBuffer()), zipped=b[0]===80&&b[1]===75; let d=null; if(!zipped) try{ d=JSON.parse(new TextDecoder().decode(b)); }catch(e){}
+  if(!d||typeof d!=='object'){ const out=zipped||/\.(obj|mtl|png|zip)$/i.test(f.name); return void ask(out?'“'+f.name+'” is an export, made for Blender and other 3D apps. Stone Age opens its own backups, which end in .stone.':'“'+f.name+'” is not a Stone Age backup, or it is damaged. Backups end in .stone.',['OK']); }
+  const have=await allModels(), list=Array.isArray(d.models)?d.models:[d], paint=d.paint&&typeof d.paint==='object'?d.paint:{}, recs=[]; let same=0, bad=0, now=Date.now();
+  for(const m of list){
+    try{ const parts=JSON.stringify(sane(m.parts)); if(d.models&&have.some(r=>r.id===m.id&&r.at===m.at)){ same++; continue; }
+      const free=typeof m.id==='string'&&/^m\w{6,30}$/.test(m.id)&&!have.concat(recs).some(r=>r.id===m.id), when=d.models&&Number.isFinite(m.at)&&m.at>0?Math.min(m.at,now):now;
+      recs.push({id:free?m.id:newId(),name:String(m.name||'Untitled').slice(0,40),at:when,thumb:/^data:image\/jpeg;base64,[\w+/=]+$/.test(m.thumb||'')?m.thumb:'',paints:typeof m.paints==='string'?m.paints:'',parts}); }
+    catch(e){ bad++; }
+  }
+  if(!recs.length&&!same) return void ask('There are no models in “'+f.name+'” that can be opened.',['OK']);
+  if(recs.length) await write(recs,k=>{ const q=paint[k]; return q&&typeof q==='object'?q:null; });
+  if(recs.length===1&&list.length===1){ if(await openModel(recs[0].id)) tell('Added '+title); return; }
+  await library(); const say=[recs.length?'Added '+recs.length+(recs.length>1?' models.':' model.'):'', same?(same===list.length?'Everything in this backup is already here.':same+' already here.'):'', bad?bad+' could not be read.':''].filter(Boolean).join(' '); ask(say,['OK']);
+}
+/* your models, newest first */
+async function library(){
+  pop=''; ui(); let list=[]; if(cur.id){ drawThumb(); await keep(); }
+  try{ list=await allModels(); }catch(e){ return void ask('Your models could not be read. Close Stone Age completely and open it again.',['OK']); }
+  const old=$('lib'), top=old?old.firstChild.scrollTop:0; if(old) old.remove();
+  const mk=(t,c,x)=>{ const e=document.createElement(t); if(c) e.className=c; if(x!=null) e.textContent=x; return e; }, pic=(d)=>'<svg viewBox="0 0 24 24"><path d="'+d+'"/></svg>';
+  const o=mk('div'), body=mk('div','scroll'), shelf=mk('div','shelf'), row=mk('div','row'), back=mk('button','sq'), plus=mk('button','sq'); o.id='lib'; o.setAttribute('role','dialog'); o.setAttribute('aria-label','Your models'); let busy=false;
+  const once=f=>async()=>{ if(busy) return; busy=true; try{ await f(); }catch(e){ console.error(e); ask('That did not work. Your models are still here.',['OK']); } busy=false; };
+  const shut=()=>o.remove();
+  for(const r of list){
+    const cell=mk('div'), p=mk('button','pic'), tag=mk('div','tag'), more=mk('button'); p.setAttribute('aria-label','Open '+r.name); p.setAttribute('aria-current',r.id===cur.id); if(r.thumb){ const i=mk('img'); i.src=r.thumb; i.alt=''; i.draggable=false; p.append(i); }
+    more.innerHTML=pic('M5 12h.01M12 12h.01M19 12h.01'); more.firstChild.style.strokeWidth=3.2; more.setAttribute('aria-label','More for '+r.name);
+    p.onclick=once(async()=>{ if(await openModel(r.id)) shut(); });
+    more.onclick=once(async()=>{ const c=await ask(r.name,['Duplicate','Delete','Cancel']);
+      if(c===0){ const n=(await disk('readonly',(a,m,u)=>get(m,r.id,u,'r'))).r; await write([{...n,id:newId(),at:Date.now(),name:(n.name.replace(/ copy( \d+)?$/,'')+' copy').slice(0,40)}],()=>null); await library(); }
+      if(c===1&&await ask('Delete “'+r.name+'”? It cannot be brought back.',['Keep it','Delete'])===1){
+        const mine=r.id===cur.id; if(mine){ clearTimeout(sketch); if(saving) await saving; cur.id=''; }
+        try{ await disk('readwrite',(a,m)=>m.delete(r.id)); }catch(e){ if(mine) cur.id=r.id; throw e; }
+        if(mine){ const next=list.find(q=>q.id!==r.id); if(next) await openModel(next.id); else await fresh(); } await library(); }
+    });
+    tag.append(mk('span','',r.name),more); cell.append(p,tag); shelf.append(cell);
+  }
+  let when=0; try{ when=+localStorage.getItem(KEY+'-backup')||0; }catch(e){} const days=Math.floor((Date.now()-when)/864e5);
+  body.append(shelf,mk('p','',list.length?'Kept in this browser only. Last backup: '+(when?days<1?'today':days===1?'yesterday':days+' days ago':'never')+'.':'No models yet. Whatever you make is kept here by itself.'));
+  back.innerHTML=pic('M11 5l-7 7 7 7M4 12h16'); back.setAttribute('aria-label','Back'); back.onclick=shut; plus.innerHTML=pic('M12 4v16M4 12h16'); plus.setAttribute('aria-label','New model'); plus.onclick=once(async()=>{ if(await fresh()) shut(); });
+  row.append(back,plus); o.append(body,row); document.body.append(o); body.scrollTop=top;
 }
 function unwrap(p){                              // a part laid flat at true size, chart by chart
   const w=real(p.pos,p.m), det=p.m.determinant()<0?-1:1;
@@ -1156,7 +1277,7 @@ function tell(s){ note=s; clearTimeout(noteT); noteT=setTimeout(()=>{ note=''; u
 function show(s){ pop=s; ui(); }
 function add(type){
   const p=makePart({type,esym:true,ends:type==='cyl'?['flat','flat']:undefined,m:new THREE.Matrix4().makeScale(...(type==='cyl'?[.7,1.4,.7]:[1,1,1])).setPosition(0,Math.max(.5,r4(orbit.t.y)),0).toArray()});
-  note=''; pop=''; draft=active=p; parts.push(p); mode='add'; dress(); ui();
+  const was=solo; note=''; pop=''; solo=false; draft=active=p; parts.push(p); mode='add'; dress(); ui(); pullBack(was);
 }
 function setSym(s){                              // pairs start out to the side you see as right; singles in the middle
   const p=draft, was=p.pair; p.pair=s==='pair'; p.esym=s==='self'; let x=p.m.elements[12];
@@ -1180,13 +1301,21 @@ function copy(){
   const q=makePart({...pure(p),id:0,m:p.m.toArray(),off:p.off}); q.m.premultiply(new THREE.Matrix4().makeTranslation(.25,.25,0)); place(q);
   parts.push(q); active=q; dress(); commit();
 }
-function remove(){ if(!active) return; drop(active); parts=parts.filter(p=>p!==active); active=null; pop=''; dress(); commit(); tell('Deleted'); }
-function leave(){ if(home) fly(home); home=null; }
+function remove(){ if(!active) return; const was=solo; drop(active); parts=parts.filter(p=>p!==active); active=null; pop=''; dress(); pullBack(was); commit(); tell('Deleted'); }
+function leave(){ if(solo&&active) fit([active]); else if(home) fly(home); home=null; }
 function setMode(m){
   if(draft||hold||m===mode||(m==='edit'&&!active)) return;
-  mode=m; pop=''; note='';
-  if(m==='paint'){ prepare(); home={t:orbit.t.clone(),r:orbit.r}; fit(parts); } else if(m==='edit'){ active.sel.clear(); active.lead=0; home={t:orbit.t.clone(),r:orbit.r}; fit([active],false); } else leave();
+  if(m!=='object') home={t:orbit.t.clone(),r:orbit.r}; mode=m; pop=''; note='';
+  if(m==='paint'){ prepare(); if(parts.length===1) active=parts[0]; fit(stage()); } else if(m==='edit') into(active); else leave();
   dress(); ui();
+}
+function into(p){ active=p; p.sel.clear(); p.lead=0; fit([p],false); }
+function pullBack(was){ if(was&&!solo&&wide) fly(wide); }   // the part you were looking at alone is no longer selected: step back to where you were
+function setSolo(){                              // the magnifying glass: this part alone, up close. Again, and everything is back where it was
+  if(!active||draft) return; solo=!solo;
+  if(solo) wide=mode==='edit'?home:{t:orbit.t.clone(),r:orbit.r}; dress();
+  if(mode!=='edit'){ if(solo) fit([active]); else if(wide) fly(wide); else fit(parts); }
+  tell(solo?'Only this part':'All parts');
 }
 function fit(list,twins=true){                   // centre these parts and fill the space above the dial
   const q=cam.quaternion, ax=AXES.map(a=>a.clone().applyQuaternion(q)), b=new THREE.Box3(), put=v=>b.expandByPoint(V(...ax.map(a=>a.dot(v))));
@@ -1241,12 +1370,13 @@ function tap(x,y){
   const twice=performance.now()-last.t<340&&Math.hypot(x-last.x,y-last.y)<28, was=last; last={t:performance.now(),x,y};
   if(draft) return;
   if(mode==='object'){
-    const p=pickPart(x,y); last.p=p; active=p; dress(); ui();
+    const p=pickPart(x,y), was=solo; last.p=p; active=p; dress(); ui(); pullBack(was);
     if(p&&twice&&was.p===p){ last={t:0}; setMode('edit'); }
     return;
   }
-  const p=active, hit=tapPoint(x,y); last.out=!hit&&!cast(x,y);
+  const hit=tapPoint(x,y), h=hit?null:cast(x,y), o=h&&h.object.userData.p; last.out=!hit&&!h; last.p=o&&o!==active?o:null;
   if(twice&&last.out&&was.out){ last={t:0}; setMode('object'); }
+  else if(twice&&last.p&&was.p===last.p){ last={t:0}; into(pickPart(x,y)); dress(); ui(); }   // double tap another part: edit that one
 }
 function tapPoint(x,y){                          // tap adds a point, tap again removes it; only points you can see count
   const p=active; let best=-1, near=26;
@@ -1269,14 +1399,16 @@ function hold4more(x,y){
 }
 const hub = () => { const a=[...ptr.values()], n=a.length, x=sum(a.map(p=>p.x))/n, y=sum(a.map(p=>p.y))/n; return {x,y,d:sum(a.map(p=>Math.hypot(p.x-x,p.y-y)))/n*2||1}; };
 function letGo(){                                // a phone can take a finger away without saying so (a swipe home, a notification). Keep what it did and start clean, or everything waits for it forever
-  clearTimeout(held); ptr.clear(); gest=null; penId=-1; if(mode==='paint') stopDrawing(); const H=hold; hold=null; if(!H) return; wake();
+  clearTimeout(held); ptr.clear(); gest=null; penId=-1; stopDrawing(); const H=hold; hold=null; if(!H) return; wake();
   if(H.moved){ if(mode!=='add') commit(); if(mode==='edit') weigh(); }
 }
+let empty=0, fingers=-1;                                  // how many the phone says are down; -1 until it has said
+for(const t of ['touchstart','touchend','touchcancel']) document.addEventListener(t,e=>{ fingers=e.touches.length; clearTimeout(empty); if(!fingers) empty=setTimeout(()=>{ if(ptr.size||hold) letGo(); },120); },{passive:true,capture:true});
 view.addEventListener('lostpointercapture',e=>{ if(ptr.has(e.pointerId)) letGo(); });
 addEventListener('blur',letGo); addEventListener('pagehide',letGo); document.addEventListener('visibilitychange',()=>{ if(document.hidden) letGo(); });
 view.addEventListener('pointerdown',e=>{
   const pen=e.pointerType==='pen'; if(mode==='paint'){ if(pen){ penSeen=true; letGo(); penId=e.pointerId; } else if(penId!==-1) return; }   // a hand resting beside the pencil does nothing
-  if(e.isPrimary&&!pen) letGo();                       // the only finger on the glass: any other we remember is gone
+  if((e.isPrimary||(e.pointerType==='touch'&&fingers===0))&&!pen) letGo();                       // the only finger on the glass: any other we remember is gone
   if(document.activeElement&&document.activeElement!==document.body) document.activeElement.blur();
   if(pop){ show(''); return; }
   try{ view.setPointerCapture(e.pointerId); }catch(_){}
@@ -1285,22 +1417,23 @@ view.addEventListener('pointerdown',e=>{
     if(e.button===0&&!e.shiftKey&&takeDial(e)) return;
     gest={kind:'wait',x:X,y:Y,t:now,pan:e.button>0||e.shiftKey,right:e.button===2};
     if(mode==='paint'){
-      gest.on=!!cast(X,Y); gest.then=e.button===2||(penSeen&&e.pointerType==='touch')||!near(X,Y)?'orbit':'draw'; gest.slack=pen?2:5;
+      gest.on=!!cast(X,Y); gest.then=e.button===2||(penSeen&&e.pointerType==='touch')||!near(X,Y)?'orbit':'draw'; gest.slack=gest.then==='orbit'?8:pen?2:5;
       if(e.altKey){ gest.kind='pick'; pickUp(X,Y); } else if(gest.on&&e.button===0) held=setTimeout(()=>{ if(gest&&gest.kind==='wait'){ gest.kind='pick'; pickUp(X,Y); } },600);
+      else if(e.button===0) held=setTimeout(()=>dip(X,Y),HOLD);
       return;
     }
-    if(e.button===0) held=setTimeout(()=>{ if(gest&&gest.kind==='wait') hold4more(X,Y); },480);
+    if(e.button===0) held=mode==='edit'?setTimeout(()=>dip(X,Y),HOLD):setTimeout(()=>{ if(gest&&gest.kind==='wait') hold4more(X,Y); },480);
     return;
   }
   if(hold){ if(hold.moved) return; hold=null; wake(); }   // a second finger before the dial moved: it was a gesture, not a drag
-  if(mode==='paint') stopDrawing();
+  stopDrawing();
   gest={kind:'many',n:ptr.size,t:gest&&gest.t||now,moved:!!gest&&(gest.kind==='orbit'||gest.moved),from:hub(),...hub()};
 });
 view.addEventListener('pointermove',e=>{
   if(hold&&e.pointerId===hold.id) return drag(e.clientX,e.clientY);
   const p=ptr.get(e.pointerId); if(!p||!gest) return;
   const dx=e.clientX-p.x, dy=e.clientY-p.y;
-  if(gest.kind==='wait'){ if(Math.hypot(e.clientX-gest.x,e.clientY-gest.y)<(gest.slack||8)) return; clearTimeout(held); gest.kind=gest.pan&&!(gest.right&&gest.then)?'pan':gest.then||'orbit'; if(gest.kind==='draw') addPoint(gest.x,gest.y); }
+  if(gest.kind==='wait'){ if(Math.hypot(e.clientX-gest.x,e.clientY-gest.y)<(gest.slack||8)) return; clearTimeout(held); gest.kind=gest.pan&&!(gest.right&&gest.then)?'pan':gest.then||'orbit'; if(gest.kind==='draw'){ addPoint(gest.x,gest.y); if(!active){ active=near(gest.x,gest.y).object.userData.p; dress(); ui(); } } }   // nothing selected yet: the part you start on is the one you mean
   p.x=e.clientX; p.y=e.clientY;
   if(gest.kind==='draw'){ const l=e.getCoalescedEvents?e.getCoalescedEvents():[]; if(l.length>1) l.forEach(c=>addPoint(c.clientX,c.clientY)); else addPoint(p.x,p.y); drawInk(); }
   if(gest.kind==='pick') pickUp(p.x,p.y);
@@ -1315,10 +1448,11 @@ function lift(e){
   clearTimeout(held); const known=ptr.delete(e.pointerId), ok=e.type==='pointerup'; if(e.pointerId===penId) penId=-1;
   if(hold&&e.pointerId===hold.id) return release(e);
   if(!known||!gest) return; const g=gest;
+  if(mode==='edit'&&g.kind==='draw'){ gest=null; if(ok) lasso(); stopDrawing(); return; }
   if(mode==='paint'&&g.kind!=='many'){
     gest=null; if(!ok) return stopDrawing();
     if(g.kind==='draw') closeLoop(); else if(g.kind==='orbit') square(); else if(g.kind==='pick'){ $('loupe').hidden=true; if(sampled){ working=sampled; setTool('paint'); } }
-    else if(g.kind==='wait'&&!g.pan){ const h=cast(g.x,g.y), twice=performance.now()-last.t<350&&Math.hypot(g.x-last.x,g.y-last.y)<40; last=h||twice?{t:0}:{t:performance.now(),x:g.x,y:g.y}; if(h) coat(h); else if(twice) fit(parts); }   // tap twice beside the model: all of it again
+    else if(g.kind==='wait'&&!g.pan){ const h=cast(g.x,g.y), twice=performance.now()-last.t<350&&Math.hypot(g.x-last.x,g.y-last.y)<40; last=h||twice?{t:0}:{t:performance.now(),x:g.x,y:g.y}; if(h&&h.object.userData.p===active) coat(h); else if(h){ active=h.object.userData.p; note=''; dress(); ui(); } else if(twice) fit(stage()); }   // tap twice beside the model: all of it again
     return;
   }
   if(g.kind==='wait'&&ok){ gest=null; if(g.right) hold4more(g.x,g.y); else if(!g.pan) tap(g.x,g.y); }
@@ -1331,10 +1465,11 @@ document.addEventListener('contextmenu',e=>{ if(e.target.id!=='name') e.preventD
 document.addEventListener('gesturestart',e=>e.preventDefault());
 
 /* ---------- painting, the way Lasso does it: draw a loop, everything you can see inside it takes the colour ---------- */
-const ink=$('ink'), ictx=ink.getContext('2d'), loop=[], CLOSE=26, PURE=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+const ink=$('ink'), ictx=ink.getContext('2d'), loop=[], CLOSE=26, HOLD=380, PURE=[[1,0,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]];
+let through=false;                               // a loop that goes right through: front and back, seen or not
 let tool='paint', working=PURE[0], light=true, mirror=true, sampled=null, penSeen=false, penId=-1, hint=0;
 try{ hint=+localStorage.getItem(KEY+'-hint')||0; }catch(e){}
-const HINTS=['Draw a shape on the model','Tap a part to coat it','Press your color to mix'];
+const HINTS=['Draw a shape on the outlined part','Tap it to coat it, tap another to switch','Press your color to mix','Hold beside the model, then draw, to paint right through'];
 function learned(n){ if(hint>>n&1) return; hint|=1<<n; try{ localStorage.setItem(KEY+'-hint',hint); }catch(e){} ui(); }
 /* a picture of how far away each spot on screen is. Paint only lands where nothing is in front */
 const depthMat=new THREE.ShaderMaterial({side:THREE.DoubleSide,blending:THREE.NoBlending,uniforms:{lo:{value:0},hi:{value:1}},
@@ -1348,27 +1483,29 @@ function fillLoop(L,H,span){                     // scanline fill from Lasso (no
     x.sort((a,b)=>a[0]-b[0]); let wind=0, from=0; for(const [q,d] of x){ const was=wind; wind+=d; if(!was) from=q; else if(!wind) span(y,Math.ceil(from-.5),Math.ceil(q-.5)); }
   }
 }
-function markLoop(){                             // every pixel of paint you can see inside the loop: part -> marks
+function markLoop(){                             // every pixel of paint on the selected part that you can see inside the loop, or all of them if it goes right through: part -> marks
   const out=new Map(), fine=Math.min(2,2400/Math.max(W,Ht)), RW=Math.round(W*fine), RH=Math.round(Ht*fine), b=bounds(), R=b.radius, d0=cam.position.distanceTo(b.center), lo=Math.max(0,d0-R*1.05), hi=d0+R*1.05;
   const L=loop.map((v,i)=>i%2?(Ht-v)/Ht*RH:v/W*RW), X=L.filter((_,i)=>!(i%2)), Y=L.filter((_,i)=>i%2), small=a=>a.reduce((m,v)=>Math.min(m,v),1e9), big=a=>a.reduce((m,v)=>Math.max(m,v),-1e9);
-  const x0=clamp(Math.floor(small(X))-2,0,RW), x1=clamp(Math.ceil(big(X))+2,0,RW), y0=clamp(Math.floor(small(Y))-2,0,RH), y1=clamp(Math.ceil(big(Y))+2,0,RH), w=x1-x0, h=y1-y0; if(w<1||h<1) return out;
+  const x0=clamp(Math.floor(small(X))-2,0,RW), x1=clamp(Math.ceil(big(X))+2,0,RW), y0=clamp(Math.floor(small(Y))-2,0,RH), y1=clamp(Math.ceil(big(Y))+2,0,RH), w=x1-x0, h=y1-y0; if(w<1||h<1||!active) return out;
+  const mask=new Uint8Array(w*h), far=new Float32Array(w*h), raw=new Uint8Array(through?0:w*h*4);
+  if(!through){ const marks=[active.hull,active.hull2], on=marks.map(o=>o.visible); marks.forEach(o=>o.visible=false);
   depthRT.setSize(RW,RH); depthMat.uniforms.lo.value=lo; depthMat.uniforms.hi.value=hi;
   gl.shadowMap.autoUpdate=false; scene.overrideMaterial=depthMat; gl.setRenderTarget(depthRT); gl.clear(); gl.render(scene,cam); scene.overrideMaterial=null;
-  const mask=new Uint8Array(w*h), raw=new Uint8Array(w*h*4), far=new Float32Array(w*h); gl.readRenderTargetPixels(depthRT,x0,y0,w,h,raw); gl.setRenderTarget(null); gl.shadowMap.autoUpdate=true;
+  gl.readRenderTargetPixels(depthRT,x0,y0,w,h,raw); gl.setRenderTarget(null); gl.shadowMap.autoUpdate=true; marks.forEach((o,i)=>o.visible=on[i]); }
   fillLoop(L,RH,(y,a,c)=>{ if(y>=y0&&y<y1){ a=Math.max(a,x0); c=Math.min(c,x1); if(c>a) mask.fill(1,(y-y0)*w+a-x0,(y-y0)*w+c-x0); } });
-  for(let i=0,o=0;i<far.length;i++,o+=4) far[i]=raw[o+3]?lo+(hi-lo)*(raw[o]+raw[o+1]/255+raw[o+2]/65025)/255:-1;
+  if(!through) for(let i=0,o=0;i<far.length;i++,o+=4) far[i]=raw[o+3]?lo+(hi-lo)*(raw[o]+raw[o+1]/255+raw[o+2]/65025)/255:-1;
   const M=new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse).elements, e1=V(), e2=V();
-  for(const p of parts) for(const m of p.pair||mirror?[p.m,new THREE.Matrix4().multiplyMatrices(FLIP,p.m)]:[p.m]){   // a pair is seen on both sides; with mirror on, so is everything else
+  for(const p of [active]) for(const m of p.pair||mirror?[p.m,new THREE.Matrix4().multiplyMatrices(FLIP,p.m)]:[p.m]){   // a pair is seen on both sides; with mirror on, so is everything else
     const at=real(p.pos,m), sg=m.determinant()<0?-1:1, {w:iw,h:ih}=p.paint.img; slack=R*(m===p.m||p.pair?.003:.012); let mark=out.get(p);
     const scr=at.map(v=>{ const d=M[3]*v.x+M[7]*v.y+M[11]*v.z+M[15]; return [(M[0]*v.x+M[4]*v.y+M[8]*v.z+M[12]+d)*.5*RW,(M[1]*v.x+M[5]*v.y+M[9]*v.z+M[13]+d)*.5*RH,d]; });   // still multiplied by depth, so they stay straight across the picture
     eachTri(p.t,p.paint.uv,(v,x,y)=>{
-      const q=at[v[0]]; if(e1.subVectors(at[v[1]],q).cross(e2.subVectors(at[v[2]],q)).dot(e2.subVectors(cam.position,q))*sg<=0) return;   // facing away
+      const q=at[v[0]]; if(!through&&e1.subVectors(at[v[1]],q).cross(e2.subVectors(at[v[2]],q)).dot(e2.subVectors(cam.position,q))*sg<=0) return;   // facing away
       const [A,B,C]=v.map(i=>scr[i]); if(A[2]>cam.near&&B[2]>cam.near&&C[2]>cam.near){ const sx=[A,B,C].map(c=>c[0]/c[2]), sy=[A,B,C].map(c=>c[1]/c[2]); if(Math.max(...sx)<x0||Math.min(...sx)>x1||Math.max(...sy)<y0||Math.min(...sy)>y1) return; }
       const bx=x[1]-x[0], by=y[1]-y[0], cx=x[2]-x[0], cy=y[2]-y[0], det=bx*cy-cx*by; if(Math.abs(det)<1e-9) return;
       raster(iw,ih,x,y,(i,px,py)=>{
         if(mark&&mark[i]) return; const b=((px-x[0])*cy-(py-y[0])*cx)/det, c=((py-y[0])*bx-(px-x[0])*by)/det, a=1-b-c, d=a*A[2]+b*B[2]+c*C[2]; if(d<=cam.near) return;
         const sx=Math.floor((a*A[0]+b*B[0]+c*C[0])/d)-x0, sy=Math.floor((a*A[1]+b*B[1]+c*C[1])/d)-y0; if(sx<0||sy<0||sx>=w||sy>=h||!mask[sy*w+sx]) return;
-        let f=-1; for(let r=Math.max(0,sy-1);r<=sy+1&&r<h;r++) for(let k=Math.max(0,sx-1);k<=sx+1&&k<w;k++) if(far[r*w+k]>f) f=far[r*w+k];   // the farthest surface right around this spot: forgiving on steep slopes
+        let f=-1; if(!through) for(let r=Math.max(0,sy-1);r<=sy+1&&r<h;r++) for(let k=Math.max(0,sx-1);k<=sx+1&&k<w;k++) if(far[r*w+k]>f) f=far[r*w+k];   // the farthest surface right around this spot: forgiving on steep slopes
         if(f<0||d<=f+slack){ if(!mark) out.set(p,mark=new Uint8Array(iw*ih)); mark[i]=1; }
       });
     });
@@ -1382,8 +1519,8 @@ function lay1(marks,id){                         // put one recipe on everything
   if(any) commit(); return any;
 }
 function closeLoop(){
-  const marks=loop.length>=6?markLoop():new Map(); loop.length=0; drawInk(); if(!marks.size) return;
-  if(tool==='paint'){ lay1(marks,recipeId(working)); return learned(0); }
+  const real1=loop.length>=6, deep=through, marks=real1?markLoop():new Map(); stopDrawing(); if(!marks.size) return real1&&tell(active?'Only the outlined part takes paint. Tap another to switch':'Tap a part first');
+  if(tool==='paint'){ lay1(marks,recipeId(working)); return learned(deep?3:0); }
   const n=new Map(), s=[0,0,0,0]; let all=0;     // average the paint inside; bare stone does not count
   marks.forEach((m,p)=>{ const {ids}=p.paint.img; for(let i=0;i<m.length;i++) if(m[i]&&ids[i]) n.set(ids[i],(n.get(ids[i])||0)+1); });
   n.forEach((c,r)=>{ all+=c; recipes[r].forEach((x,k)=>s[k]+=x*c); }); if(!all) return tell('No paint in there to mix');
@@ -1394,13 +1531,28 @@ function coat(h){                                // a tap swaps one colour for a
   if(tool!=='paint') return; const p=h.object.userData.p, from=idAt(h), {ids}=p.paint.img, m=new Uint8Array(ids.length); for(let i=0;i<m.length;i++) if(ids[i]===from) m[i]=1;
   lay1(new Map([[p,m]]),recipeId(working)); learned(1);
 }
-function near(x,y){ for(const r of [0,CLOSE/2,CLOSE]) for(let a=0;a<(r?8:1);a++) if(cast(x+Math.cos(a*Math.PI/4)*r,y+Math.sin(a*Math.PI/4)*r)) return true; return false; }   // on the model or just beside it
+function near(x,y){ for(const r of [0,CLOSE/2,CLOSE]) for(let a=0;a<(r?8:1);a++){ const h=cast(x+Math.cos(a*Math.PI/4)*r,y+Math.sin(a*Math.PI/4)*r); if(h) return h; } return null; }   // what is here, or just beside
 function pickUp(x,y){ const h=cast(x,y), id=h?idAt(h):0, l=$('loupe'); sampled=id?recipes[id]:null; l.style.background=sampled?PAL.css(sampled):'transparent'; l.style.transform=`translate(${x}px,${y-60}px)`; l.hidden=false; }
 function addPoint(x,y){ const n=loop.length; if(!n||Math.hypot(x-loop[n-2],y-loop[n-1])>=.7) loop.push(x,y); }
-function stopDrawing(){ loop.length=0; drawInk(); $('loupe').hidden=true; }
+function stopDrawing(){ loop.length=0; through=false; drawInk(); $('loupe').hidden=true; }
+function dip(x,y){                               // hold, then draw: the loop goes right through
+  if(!gest||gest.kind!=='wait') return; if(!active) return tell('Tap a part first');
+  gest.kind='draw'; through=true; addPoint(x,y); drawInk(); if(navigator.vibrate) navigator.vibrate(12); $('say').textContent=mode==='edit'?'Draw around points':'Draw right through';
+}
 function drawInk(){
-  const x=ictx, d=ink.width/W; x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,W,Ht); if(loop.length<4) return;
-  x.beginPath(); for(let i=0;i<loop.length;i+=2) x.lineTo(loop[i],loop[i+1]); x.closePath(); x.lineJoin='round'; x.lineWidth=3; x.strokeStyle='rgba(0,0,0,.45)'; x.stroke(); x.lineWidth=1.25; x.strokeStyle='#fff'; x.stroke();
+  const x=ictx, d=ink.width/W; x.setTransform(d,0,0,d,0,0); x.clearRect(0,0,W,Ht); if(!loop.length) return; const ed=mode==='edit';
+  if(loop.length<4){ if(through){ x.beginPath(); x.arc(loop[0],loop[1],38,0,7); x.lineWidth=3; x.strokeStyle=ed?'#ffd23f':'#fff'; x.stroke(); } return; }   // a ring round the finger: it has taken hold
+  x.beginPath(); for(let i=0;i<loop.length;i+=2) x.lineTo(loop[i],loop[i+1]); x.closePath(); x.lineJoin='round';
+  if(through){ x.globalAlpha=.3; x.fillStyle=ed?'#ffd23f':PAL.css(working); x.fill(); x.globalAlpha=1; }
+  x.lineWidth=3; x.strokeStyle='rgba(0,0,0,.45)'; x.stroke(); x.lineWidth=through?2:1.25; x.strokeStyle=through&&ed?'#ffd23f':'#fff'; x.stroke();
+}
+function lasso(){                                // edit: every point inside the loop, front and back. If all of them were selected already, they are let go
+  const p=active, L=loop, got=[]; if(L.length<6) return ui();
+  for(let n=0;n<p.t.n;n++){ const [X,Y,z]=xy(world(p,n)); if(z>1) continue; let wind=0;
+    for(let i=0;i<L.length;i+=2){ const j=(i+2)%L.length, a=L[i+1], b=L[j+1]; if((a<=Y)!==(b<=Y)&&L[i]+(Y-a)*(L[j]-L[i])/(b-a)>X) wind+=b>a?1:-1; } if(wind) got.push(n); }
+  if(!got.length) return ui(); const rm=got.every(i=>p.sel.has(i)), lean=sum(got.map(i=>p.t.side[i]));
+  for(const i of got) for(const k of p.esym?[i,p.t.twin[i]]:[i]) rm?p.sel.delete(k):p.sel.add(k);
+  if(p.esym&&!rm&&lean) p.lead=Math.sign(lean); note=''; weigh(); ui();
 }
 function square(){                               // let go close to straight on: settle there
   const q=Math.PI/2, th=Math.round(orbit.th/q)*q, ph=Math.round(orbit.ph/q)*q; if(Math.abs(ph-orbit.ph)<.13&&Math.abs(th-orbit.th)<.13) fly({th,ph:clamp(ph,.002,Math.PI-.002)});
@@ -1535,7 +1687,7 @@ const press=(el,on)=>el.setAttribute('aria-pressed',!!on), vis=(id,on)=>$(id).hi
 const AXPIC=['m13 3.500 7.500 5-2 9L10 20.500 3.500 15l2-9zM5.500 6l7 5.500 8-3M12.500 11.500 10 20.500','M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0h18M12 3c-5 5-5 13 0 18 5-5 5-13 0-18'];
 function ui(){
   const pt=mode==='paint', ob=mode==='object', ed=mode==='edit', ad=mode==='add', cyl=ad&&draft.type==='cyl', n=ed?active.sel.size:0;
-  document.body.classList.toggle('paint',pt); vis('swatches',pt); vis('tools',pt); vis('toPaint',ob&&pop!=='add'&&parts.length>0); vis('wipe',ob&&painted()); press($('light'),light); press($('mirror'),mirror);
+  document.body.classList.toggle('paint',pt); vis('swatches',pt); vis('tools',pt); vis('toPaint',ob&&pop!=='add'&&parts.length>0); vis('wipe',ob&&painted()); press($('light'),light); press($('mirror'),mirror); vis('solo',!pt&&!ad&&!!active); vis('solo2',pt&&!!active); press($('solo'),solo); press($('solo2'),solo);
   vis('bMenu',ob); vis('back',ed); vis('no',ad); vis('ok',ad);
   $('axPic').setAttribute('d',AXPIC[+world3]); $('axes').setAttribute('aria-label',world3?'Global axes. Switch to local':'Local axes. Switch to global');
   vis('rObj',!ed); vis('rEdit',ed); vis('rAdd',ad); vis('endHi',cyl); vis('endLo',cyl);
@@ -1547,7 +1699,7 @@ function ui(){
     document.querySelectorAll('[data-sym]').forEach(b=>press(b,b.dataset.sym===(draft.pair?'pair':draft.esym?'self':'none')));
     if(cyl) document.querySelectorAll('.end button').forEach(b=>press(b,b.dataset.e===(b.parentNode.dataset.end==='1'?draft.t.hi:draft.t.lo)));
   }
-  if(!hold||!hold.moved) $('say').textContent=note||(pt?HINTS.find((_,i)=>!(hint>>i&1))||'':pop==='add'?parts.length+' of '+MAX+' parts used':ad?(cyl?'New cylinder':'New cube'):ed?(n?'':'Tap points to select them'):active?'Double tap to edit, hold for more':parts.length?'Tap a part':'');
+  if(!hold||!hold.moved) $('say').textContent=note||(pt?!active?'Tap a part to paint it':HINTS.find((_,i)=>!(hint>>i&1))||'':pop==='add'?parts.length+' of '+MAX+' parts used':ad?(cyl?'New cylinder':'New cube'):ed?(n?'':'Tap points, or hold and draw around them'):active?'Double tap to edit, hold for more':parts.length?'Tap a part':'');
   wake();
 }
 const click=(id,f)=>$(id).addEventListener('click',()=>{ letGo(); f(); });   // a button always works, whatever the dial thinks is going on
@@ -1557,39 +1709,50 @@ click('axes',()=>{ world3=!world3; try{ localStorage.setItem(KEY+'-axes',world3?
 click('ok',()=>settle(true)); click('no',()=>settle(false)); click('copy',copy); click('del',remove);
 document.querySelectorAll('[data-sym]').forEach(b=>b.addEventListener('click',()=>{ letGo(); if(draft) setSym(b.dataset.sym); }));
 click('all',()=>{ const p=active, n=p.sel.size; p.sel.clear(); p.lead=0; if(!n) for(let i=0;i<p.t.n;i++) p.sel.add(i); note=''; weigh(); ui(); });
-click('fresh',()=>{ parts.forEach(drop); parts=[]; active=null; title='Untitled'; pop=''; dress(); commit(); store(); fly({t:V(0,.8,0),r:9}); tell('New model. Undo brings the old one back'); });
-click('open',()=>{ $('file').value=''; $('file').click(); });
-click('save',()=>{ pop=''; tell('Saved '+give('.stone',JSON.stringify({app:'Stone Age',version:2,name:title,parts:JSON.parse(dump()),paints:PAL.code(),paint:Object.fromEntries(named(dump()).map(k=>[k,flatten(store1.get(k))]))}),'application/octet-stream')); });
+click('fresh',async()=>{ pop=''; ui(); const was=cur.id; if(await fresh()) tell(was?'New model. The last one is in Models':'New model'); });
+click('models',library); click('open',()=>{ $('file').value=''; $('file').click(); }); click('save',backup);
 click('export',async()=>{                         // painted: one .zip with the .obj, its texture, and the note that ties them together, so Blender shows the paint by itself
-  pop=''; if(!parts.length) return tell('Nothing to export yet'); if(!painted()) return tell('Exported '+give('.obj',obj(),'application/octet-stream'));
+  pop=''; if(!parts.length) return tell('Nothing to export yet'); ui(); const said=(how,f)=>tell(how?'Exported '+f:'Not exported'); if(!painted()){ const f=fileName()+'.obj'; return said(await send(f,obj()),f); }
   const {uv,c}=atlas(), n=fileName().replace(/ /g,'_'), txt=s=>new TextEncoder().encode(s), o=txt(obj(uv,n+'.mtl')), m=txt(`newmtl Paint\nKa 0 0 0\nKd 1 1 1\nKs 0 0 0\nNs 0\nd 1\nillum 1\nmap_Kd ${n}.png\n`);
-  const b=await new Promise(r=>c.toBlob(r,'image/png')); if(!b) return tell('The texture could not be made'); tell('Exported '+give('.zip',zip([[n+'.obj',o],[n+'.mtl',m],[n+'.png',new Uint8Array(await b.arrayBuffer())]])));
+  const b=await new Promise(r=>c.toBlob(r,'image/png')); if(!b) return tell('The texture could not be made'); const f=fileName()+'.zip'; said(await send(f,zip([[n+'.obj',o],[n+'.mtl',m],[n+'.png',new Uint8Array(await b.arrayBuffer())]]),'application/zip'),f);
 });
-click('toPaint',()=>setMode('paint')); click('toModel',()=>setMode('object'));
+click('solo',setSolo); click('solo2',setSolo); click('toPaint',()=>setMode('paint')); click('toModel',()=>setMode('object'));
 click('wipe',()=>{ parts.forEach(p=>{ p.paint=null; skin(p); }); pop=''; commit(); tell('Paint removed. Undo brings it back'); });
 click('light',()=>{ light=!light; dress(); ui(); }); click('mirror',()=>{ mirror=!mirror; tell(mirror?'Mirror on':'Mirror off'); }); click('well',()=>setTool(tool==='paint'?'mix':'paint'));
 $('name').addEventListener('input',e=>{ title=e.target.value.trim()||'Untitled'; store(); });
-$('name').addEventListener('blur',()=>scrollTo(0,0));       // the keyboard can leave the page shifted, so buttons are not where they look
+/* the keyboard can leave the page shifted, so buttons are not where they look. Put it back whenever nobody is typing */
+const level=()=>{ const a=document.activeElement; if(a&&a.tagName==='INPUT'&&a.type!=='range') return; const v=window.visualViewport; if(scrollX||scrollY||document.body.scrollTop||document.documentElement.scrollTop||(v&&v.offsetTop>0)){ document.body.scrollTop=document.documentElement.scrollTop=0; scrollTo(0,0); } };
+document.addEventListener('focusout',()=>{ scrollTo(0,0); setTimeout(level,350); }); addEventListener('pageshow',level); document.addEventListener('visibilitychange',level); if(window.visualViewport) visualViewport.addEventListener('resize',()=>setTimeout(level,50));
+/* a phone may not send a click while another finger rests on the glass. So these buttons answer to the finger itself when it lifts, and the click that may follow is ignored.
+   Files, sharing and the paints page keep the ordinary click, because the phone only allows those from one */
+const quick=e=>{ const b=e.target.closest&&e.target.closest('#tools button,#swatches button,#solo2,#dock button'); return b&&!b.disabled?b:null; }, downs=new Map(); let acted=null;
+document.addEventListener('pointerdown',e=>{ const b=e.pointerType!=='mouse'&&quick(e); if(b) downs.set(e.pointerId,b); });
+document.addEventListener('pointercancel',e=>downs.delete(e.pointerId));
+document.addEventListener('pointerup',e=>{
+  const b=downs.get(e.pointerId); downs.delete(e.pointerId); if(!b||!b.isConnected) return; const q=b.getBoundingClientRect(), m=12;
+  if(!q.width||e.clientX<q.left-m||e.clientX>q.right+m||e.clientY<q.top-m||e.clientY>q.bottom+m) return; acted={t:performance.now(),x:e.clientX,y:e.clientY}; b.click();
+});
+document.addEventListener('click',e=>{ const a=acted; if(a&&e.isTrusted&&e.detail>0&&performance.now()-a.t<500&&Math.hypot(e.clientX-a.x,e.clientY-a.y)<16){ acted=null; e.stopPropagation(); e.preventDefault(); } },true);
 $('name').addEventListener('keydown',e=>{ if(e.key==='Enter') e.target.blur(); });
 $('file').addEventListener('change',async e=>{
-  const f=e.target.files[0]; if(!f) return; pop='';
-  try{ const d=JSON.parse(await f.text()), list=JSON.stringify(sane(d.parts)); for(const k of named(list)) if(!store1.has(k)&&d.paint&&typeof d.paint[k]==='object'&&d.paint[k]) store1.set(k,{raw:d.paint[k]}); if(d.paints) PAL.use(d.paints); active=null; load(list); title=String(d.name||'Untitled').slice(0,40); commit(); store(); fit(parts); tell('Loaded '+title); }
-  catch(_){ tell('That is not a Stone Age file'); }
+  const f=e.target.files[0]; if(!f) return; pop=''; ui();
+  try{ await bringIn(f); }catch(e){ console.error(e); ask('That file could not be added. Your models are as they were.',['OK']); }
 });
 $('size').addEventListener('input',e=>{ softness=+e.target.value; weigh(); });
 $('amt').addEventListener('input',e=>{ if(!draft) return; let v=+e.target.value; if(draft.type==='cyl'&&Math.abs(v)<.06) v=0; draft.k=v; draft.type==='cyl'?fitDraft():reshape(draft); });
 addEventListener('keydown',e=>{
-  const k=e.key.toLowerCase(), sheet=document.querySelector('.sheet'); if(sheet){ if(k==='escape') sheet.remove(); return; } if(hold||e.target.id==='name') return;
+  const k=e.key.toLowerCase(), sheet=document.querySelector('.sheet')||$('lib'); if($('ask')) return; if(sheet){ if(k==='escape') sheet.remove(); return; } if(hold||e.target.id==='name') return;
   if((e.metaKey||e.ctrlKey)&&k==='z'){ e.preventDefault(); step(e.shiftKey?1:-1); return; }
   if(e.metaKey||e.ctrlKey||e.altKey) return;
   if(k==='escape'&&pop) return show('');
   if(draft){ if(k==='escape') settle(false); if(k==='enter'&&e.target.tagName!=='BUTTON') settle(true); return; }
-  if(mode==='paint'){ if(k==='escape') setMode('object'); else if(k==='x') setTool(tool==='paint'?'mix':'paint'); else if(k==='l') $('light').click(); else if(k==='r') $('mirror').click(); else if(k>='1'&&k<='4') pickTube(+k-1); else if(k==='0') fit(parts); return; }
+  if(mode==='paint'){ if(k==='escape') setMode('object'); else if(k==='x') setTool(tool==='paint'?'mix':'paint'); else if(k==='l') $('light').click(); else if(k==='s') setSolo(); else if(k==='r') $('mirror').click(); else if(k>='1'&&k<='4') pickTube(+k-1); else if(k==='0') fit(stage()); return; }
+  if(k==='s') return setSolo();
   if(k==='p'&&parts.length) return setMode('paint');
   if(k==='e') setMode(mode==='edit'?'object':'edit'); if(k==='escape'&&mode==='edit') setMode('object');
   if((k==='delete'||k==='backspace')&&mode==='object') remove();
 });
-let beside=side(); addEventListener('resize',()=>{ size(); if(side()!==beside){ beside=side(); fit(mode==='edit'?[active]:parts,mode!=='edit'); } });
+let beside=side(); addEventListener('resize',()=>{ size(); if(side()!==beside){ beside=side(); fit(mode==='edit'?[active]:stage(),mode!=='edit'); } });
 
 /* ---------- starter model ---------- */
 function starter(){
@@ -1604,20 +1767,30 @@ function starter(){
     {id:6,type:'cyl',ends:['flat','point'],pair:true,m:M(.42,2.850,0,.46,.6,.3,-.3)},
     {id:7,type:'cube',k:1,esym:true,m:M(0,2.1,.6,.32,.22,.24)}]);
 }
-let first=saved&&saved.model; try{ first=first||localStorage.getItem(KEY); title=localStorage.getItem(KEY+'-name')||title; }catch(e){}
-let code=''; try{ code=localStorage.getItem(KEY+'-paints')||''; }catch(e){}
-const begin=()=>{
-  try{ load(first||starter()); }catch(e){ parts=[]; load(starter()); }
-  past=[dump()]; at=0; if(code) PAL.use(code); tubes();
-  if(window.claude&&window.claude.hot&&window.claude.hot.snapshot) window.claude.hot.snapshot(()=>({model:past[at]}));
-  ui(); size(); fit(parts); $('fail').remove(); if(document.fonts) document.fonts.ready.then(wake);
+const look1 = () => { const g=k=>{ try{ return localStorage.getItem(k)||''; }catch(e){ return ''; } }; let o=null; try{ o=JSON.parse(g(KEY+'-open')||'null'); }catch(e){} return {open:o,parts:g(KEY),name:g(KEY+'-name')||'Untitled',paints:g(KEY+'-paints')}; };
+async function wakeUp(){                         // pick up where you left off: the stored model, or the quick note if that is newer
+  const j=look1(), fine=s=>{ try{ sane(JSON.parse(s)); return true; }catch(e){ return false; } }, note1=fine(j.parts)?{id:j.open?j.open.id:newId(),at:j.open?+j.open.at||0:0,name:j.name,paints:j.paints,parts:j.parts}:null;
+  let all=null, have=new Set(); try{
+    await Promise.race([(async()=>{ const o=await disk('readonly',(p,m,o)=>{ get(m,undefined,o,'all'); const g=p.getAllKeys(); g.onsuccess=()=>{ o.keys=g.result; }; }); have=new Set(o.keys); all=o.all.sort((a,b)=>b.at-a.at); })(),new Promise((_,no)=>setTimeout(()=>no(Error('slow')),6000))]);
+  }catch(e){ all=null; }
+  if(!all) return note1?[{...note1,id:''},{}]:null;                                      // no database: work from the note, as a new model, so nothing stored can be overwritten
+  let r=j.open&&all.find(m=>m.id===j.open.id); const whole=note1&&named(note1.parts).every(k=>have.has(k));
+  if(note1&&(!r||(whole&&note1.at>r.at))) r=r?{...r,...note1}:note1; if(!r) r=all[0]; if(!r) return null;
+  const p=await paintOf(named(r.parts));
+  disk('readwrite',(P,M)=>{ const g=M.getAll(); g.onsuccess=()=>{ const used=new Set([...g.result.flatMap(m=>named(m.parts)),...named(r.parts)]), k=P.getAllKeys(); k.onsuccess=()=>k.result.forEach(x=>{ if(!used.has(x)) P.delete(x); }); }; }).catch(()=>{});   // clear out paint no model names any more
+  return [r,p,!all.some(m=>m.id===r.id&&m.at>=r.at)&&r.parts!=='[]'];
+}
+const begin = got => {
+  if(got) enter(got[0],got[1]); else enter({parts:starter()});
+  if(got&&got[2]) store();                       // it was only in the note, or comes from before there was a shelf: give it its place
+  size(); fit(parts); ui(); $('fail').remove(); if(document.fonts) document.fonts.ready.then(wake);
   const link=()=>{ const m=/^#paints=([^&]+)(?:&name=(.*))?$/.exec(location.hash); if(!m) return; let n='Shared'; try{ n=decodeURIComponent(m[2]||'').trim().slice(0,24)||n; }catch(e){} history.replaceState(null,'',location.pathname+location.search); if(PAL.use(m[1],n)) PAL.sheet(); };   // a palette someone shared
   link(); addEventListener('hashchange',link);
   (function tick(t){ requestAnimationFrame(tick); edgePush(t||0);
     const [x,y]=seat(), dx=x-orbit.ox, dy=y-orbit.oy; if(dx||dy){ const k=Math.hypot(dx,dy)<.5?1:.22; orbit.ox+=dx*k; orbit.oy+=dy*k; aim(); }   // slide over when the controls change
     if(dirty){ dirty=false; shine(); gl.render(scene,cam); drawDial(); } })();
 };
-if(first&&named(first).length) recall(first).then(begin); else begin();
+wakeUp().catch(e=>{ console.error(e); return null; }).then(begin);
 }
 
 const boot = d => { try{ start(d||{}); }catch(e){ console.error(e); const f=$('fail'); if(f) f.textContent='This needs 3D graphics (WebGL), which this browser could not start. Try reloading, or another browser.'; } };
