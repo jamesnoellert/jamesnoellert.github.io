@@ -17,71 +17,206 @@
   :root {
     --green: #5a9a74;
     --blue: #4e7cb7;
-    --line: #000;
-    --lw: 1px;            /* line thickness (pink dot: drag left/right) */
-    --fs: 15px;           /* task font size (pink dot: drag up/down) */
-    --row: 56px;          /* row height when there's room; rows shrink to fit (font size doesn't change it) */
-    --day: calc((100vw - var(--lw) * 7) * 0.857 / 8.999);   /* width of one day column */
-    --cols: 3fr repeat(7, 0.857fr);   /* name = 1/3, days = 2/3 */
+    --pink: #ea9cbb;
+    --fs: 28px;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #fff; color: #000; overflow: hidden;
+  html, body { margin: 0; height: 100%; background: #fff; color: #000; overflow: hidden; font-size: var(--fs); line-height: 1.2;
     font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
     -webkit-tap-highlight-color: transparent; }
   body { display: flex; flex-direction: column; height: 100dvh;
     padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }   /* keep clear of the notch and home bar */
 
-  .grid-row { display: grid; grid-template-columns: var(--cols); column-gap: var(--lw); }
-
-  /* Day letters: no lines */
-  .head { flex: none; height: 34px; align-items: center; text-align: center; font-size: min(calc(var(--fs) * 0.87), 28px); color: #000; }
-
-  /* Task rows: the black row background shows through the gaps as the lines */
-  #rows { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-  .row { flex: 0 1 var(--row); min-height: 0; background: var(--line); border-top: var(--lw) solid var(--line);
-    container-type: size; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  .row:last-child { border-bottom: var(--lw) solid var(--line); }
-  .row > div { background: #fff; position: relative; min-height: 0; }
-
-  .name { display: flex; align-items: center; padding: 0 6px 0 10px; overflow: hidden; touch-action: none; cursor: pointer; }
-  .label { flex: 1; min-width: 0; font-size: min(var(--fs), 80cqh); line-height: 1.15;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; outline: none; }
+  /* One list: the day's cards, then the daily items in order */
+  #main { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+  #main::-webkit-scrollbar { display: none; }
+  #cards:not(:empty) + #daily { margin-top: 32px; }
+  .item { position: relative; display: flex; flex-wrap: wrap; align-items: center; overflow: hidden; padding: .42em 14px; line-height: 1.2; background: #fff;
+    touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .item::before { content: ""; position: absolute; inset: 0; background: var(--green);      /* follows the swipe */
+    transform: scaleX(var(--swipe, 0)); transform-origin: left; }
+  .item > * { position: relative; }
+  #cards .item, #finished .item, #plan-list .item { cursor: pointer; }
+  .label { flex: 1 1 60%; min-width: 0;   /* 60% leaves no room beside the due note, so it wraps below */
+    overflow-wrap: anywhere; outline: none; }
   .label[contenteditable="true"] { user-select: text; -webkit-user-select: text; cursor: text; }
-  .del { display: none; flex: none; border: 0; background: none; color: #c33; font-size: 20px; padding: 0 0 0 6px; cursor: pointer; }
-  .row.editing .del { display: block; }
-  .row.lifted { position: relative; z-index: 3; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
-  .row.lifted .name { background: #f2f2f2; }
+  .item small, .line small { font-size: inherit; }
+  .item small { flex: 0 0 100%; color: #595959; }
+  .item.crossed .label { text-decoration: line-through; text-decoration-thickness: max(2px, .08em); }
+  .item.leaving { transition: height .18s ease-in, padding .18s ease-in; }
+  .item.lifted { z-index: 3; background: #f2f2f2; box-shadow: 0 4px 14px rgba(0,0,0,.25); overflow: visible; }
+  .del { display: none; flex: none; color: #c33; line-height: 1; padding: 0 4px !important; }
+  .item.editing .del { display: block; }
 
-  /* Filled + upcoming cells paint one line-width past their edges, covering the lines around them */
-  .cell { cursor: pointer; }
-  .cell.done::after, .cell.future::after { content: ""; position: absolute; inset: calc(var(--lw) * -1); z-index: 1; }
-  .cell.done::after { background: var(--green); }
-  .cell.future { cursor: default; }
-  .cell.future::after { background: var(--blue); }
+  #plan-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; margin-top: 20px; }
+  #new-task { flex: none; display: block; width: 100%; border: 0; border-radius: 0; padding: .42em 14px; font: inherit; line-height: 1.2; outline: none; background: transparent; }
+  #new-task::placeholder { color: #767676; }
+  #done-btn { display: block; width: 100%; min-height: 48px; padding: 0 14px; text-align: left; color: #595959; }
+  #finished .item { --swipe: 1; }
 
-  /* Add row */
-  .add { flex: none; }
-  #new-task { width: 100%; height: 44px; border: 0; padding: 0 10px; font: inherit; font-size: min(var(--fs), 32px);
-    outline: none; background: transparent; }
-  #new-task::placeholder { color: #aaa; }
+  /* ---- Cards ---- */
+  button { font: inherit; color: inherit; border: 0; border-radius: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
+  .hidden { display: none !important; }
 
-  /* Pink tuning dot */
-  #dot { position: fixed; right: 0; bottom: env(safe-area-inset-bottom); width: var(--day); height: var(--day); border-radius: 50%;
-    background: #ea9cbb; z-index: 10; touch-action: none; cursor: grab; }
-  #dot:active { cursor: grabbing; }
+  /* Bottom menu */
+  #menu { flex: none; display: flex; justify-content: space-between; height: 56px; padding: 0 6px; border-top: 1px solid #000; }
+  #menu button { padding: 0 8px; font-size: min(var(--fs), 7.5vw); color: #595959; white-space: nowrap; }
+  #menu button.on { color: #000; }
+  #menu button.waiting { background: var(--pink); color: #000; }
+
+  .view { flex: 1; min-height: 0; background: #fff; display: flex; flex-direction: column; }
+  .top { flex: none; height: 48px; display: flex; justify-content: space-between; align-items: stretch; }
+  .top > * { display: flex; align-items: center; padding: 0 14px; }
+  .view textarea { flex: 1; min-height: 0; width: 100%; border: 0; border-radius: 0; outline: none; resize: none; background: #fff; color: #000;
+    font: inherit; line-height: 1.2; padding: 14px; user-select: text; -webkit-user-select: text; }
+  .view textarea::placeholder { color: #767676; }
+  .meta { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 0 14px 14px; }
+  #card-info { color: #595959; }
+  .meta label { display: flex; align-items: center; gap: 12px; }
+  .meta input { font: inherit; color: #000; background: #fff; border: 1px solid #000; border-radius: 0; height: 46px; flex: 1; min-width: 0; padding: 0 8px; }
+  .choices { flex: none; display: flex; height: 88px; }
+  .choices button { flex: 1; color: #fff; }
+  .do { background: var(--green); } .defer { background: var(--blue); } .choices .delete { background: var(--pink); color: #000; }
+
+  #swap { flex: 1; min-height: 0; overflow: auto; }
+  #swap p { margin: 0; padding: 14px; line-height: 1.4; }
+  .line { display: block; width: 100%; margin: 0; padding: .3em 14px; text-align: left; line-height: 1.2; overflow-wrap: anywhere; }
+  .line small { display: block; color: #595959; }
+  #sort-btn { flex: none; background: var(--pink); text-align: left; padding: .42em 14px; }
+
+  #list { flex: 1; min-height: 0; overflow: auto; -webkit-overflow-scrolling: touch; }
+  #list h2 { margin: 0; padding: .6em 14px .3em; font: inherit; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 2px; }
+  /* Week: blocks of color. green = done, pink = missed, white = today so far, blue = ahead */
+  #grid { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; }
+  .days, .wrow { display: grid; grid-template-columns: 3fr repeat(7, .857fr); }
+  .days { flex: none; height: 34px; align-items: center; text-align: center; }
+  .wrow { flex: 0 1 44px; min-height: 20px; container-type: size; }
+  .wname { display: flex; align-items: center; min-width: 0; padding: 0 1px 0 14px; }
+  .wname span { font-size: min(16px, 80cqh); line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .did { --c: var(--green); } .missed { --c: var(--pink); } .ahead { --c: var(--blue); }
+  .did, .missed, .ahead { background: var(--c); box-shadow: 0 0 0 .5px var(--c); }      /* the shadow closes hairline gaps */
+  #stats { flex: none; padding: 24px 14px; line-height: 1.35; }
+  #stats div { display: flex; justify-content: space-between; }
+
+  .backup { flex: none; display: flex; justify-content: space-between; color: #595959; }
+  .backup button { height: 56px; padding: 0 14px; }
+
+  #toast { position: fixed; left: 14px; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 64px); z-index: 30; background: #000; color: #fff;
+    padding: 0 0 0 14px; line-height: 1.35; display: flex; align-items: center; min-height: 48px; }
+  .one-card #toast { bottom: calc(env(safe-area-inset-bottom) + 270px); }      /* clear of the sorting buttons */
+  #toast span { flex: 1; min-width: 0; padding: 12px 0; }
+  #toast button { align-self: stretch; padding: 0 18px; font-weight: 700; }
+  :focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
+  textarea:focus-visible, #new-task:focus-visible, .label:focus-visible { outline: none; }
 </style>
 </head>
 <body>
-  <div class="grid-row head" id="head"></div>
-  <div id="rows"></div>
-  <div class="add"><input id="new-task" placeholder="+ Add a task" maxlength="80" enterkeyhint="done" autocomplete="off"></div>
-  <div id="dot" aria-label="Drag left/right for line thickness, up/down for text size"></div>
+  <div id="main">
+    <div id="cards"></div>
+    <div id="daily"></div>
+    <button id="done-btn" class="hidden"></button>
+    <div id="finished"></div>
+  </div>
+  <!-- Capture: a blank sheet. Enter files it and clears the page for the next one. -->
+  <div class="view hidden" id="capture">
+    <div class="top"><button data-close aria-label="Close">X</button></div>
+    <textarea id="capture-text" placeholder="Capture" enterkeyhint="done" aria-label="New card"></textarea>
+  </div>
+
+  <!-- Daily: add to the daily list, and put it in the order the day happens -->
+  <div class="view hidden" id="plan">
+    <div class="top"><button data-close aria-label="Close">X</button></div>
+    <input id="new-task" placeholder="Daily" aria-label="New daily item" maxlength="120" enterkeyhint="done" autocomplete="off">
+    <div id="plan-list"></div>
+  </div>
+
+  <!-- One card: used for sorting the pile and for opening any card -->
+  <div class="view hidden" id="card">
+    <div class="top"><button data-close aria-label="Close">X</button><span id="card-count"></span></div>
+    <textarea id="card-text" aria-label="Card text"></textarea>
+    <div class="meta" id="card-meta"><span id="card-info"></span><label>Due <input type="date" id="card-due"></label></div>
+    <div id="swap" class="hidden"></div>
+    <div class="choices" id="choices">
+      <button class="do" data-to="do" id="do-btn">Do</button>
+      <button class="defer" data-to="defer">Defer</button>
+      <button class="delete" id="delete-btn">Delete</button>
+    </div>
+  </div>
+
+  <!-- All cards + backup -->
+  <div class="view hidden" id="all">
+    <div class="top"><button data-close aria-label="Close">X</button></div>
+    <button id="sort-btn"></button>
+    <div id="list"></div>
+    <div class="backup">
+      <button id="export-btn">Back up</button><button id="import-btn">Restore</button>
+      <input type="file" id="import-file" class="hidden" accept=".csv,text/csv,text/comma-separated-values,text/plain">
+    </div>
+  </div>
+
+  <!-- Week: daily items by day, and card counts -->
+  <div class="view hidden" id="week">
+    <div class="top"><button data-close aria-label="Close">X</button></div>
+    <div id="grid"></div>
+    <div id="stats"></div>
+  </div>
+
+  <div id="menu">
+    <button data-tab="capture">Capture</button>
+    <button data-tab="plan">Daily</button>
+    <button data-tab="all" id="cards-tab">Cards</button>
+    <button data-tab="week">Week</button>
+  </div>
+  <div id="toast" class="hidden" role="status"></div>
 
 <script>
 (() => {
-  const KEY = 'goodweek-v1';
-  const LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
-  const HOLD_MS = 350;
+  const $ = id => document.getElementById(id);
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  }
+  // ---- saved data ----
+  // Everything lives in two keys: the daily list and the cards. When their shape changes, raise VERSION and
+  // add a step to UPGRADES. Before any upgrade runs, the old data is copied to 'goodweek-before-<version>'.
+  const KEY = 'goodweek-v1', CARDS_KEY = 'goodweek-cards-v1', VERSION_KEY = 'goodweek-version';
+  const VERSION = 2;
+  const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+                  set(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } } };
+  function readSaved(key, ok, empty) {
+    const raw = store.get(key);
+    if (!raw) return empty;
+    try { const v = JSON.parse(raw); if (ok(v)) return v; } catch (e) {}
+    store.set(key + '-unreadable', raw);       // never overwrite something we couldn't read
+    return empty;
+  }
+  const loadDaily = () => readSaved(KEY, v => v && Array.isArray(v.tasks) && v.done, { tasks: [], done: {} });
+  const loadCards = () => readSaved(CARDS_KEY, Array.isArray, []);
+  const STATUSES = ['pile', 'do', 'defer', 'done'];
+  // Also used when restoring, so backups made by any older version still work
+  const OLD_STATUS = { doing: 'do', someday: 'defer', tossed: 'deleted' };
+  const currentStatus = st => { const n = OLD_STATUS[st] || st; return STATUSES.includes(n) || n === 'deleted' ? n : 'pile'; };
+  const UPGRADES = {
+    2: (daily, cards) => [daily, cards.map(c => ({ ...c, status: currentStatus(c.status) })).filter(c => c.status !== 'deleted')],
+  };
+  (function upgrade() {
+    const from = Number(store.get(VERSION_KEY)) || 1;
+    if (from >= VERSION) return;
+    const oldDaily = store.get(KEY), oldCards = store.get(CARDS_KEY);
+    if (oldDaily || oldCards) {
+      if (!store.set('goodweek-before-' + VERSION, JSON.stringify({ [KEY]: oldDaily, [CARDS_KEY]: oldCards }))) return;
+      let daily = loadDaily(), cards = loadCards();
+      for (let v = from + 1; v <= VERSION; v++) if (UPGRADES[v]) [daily, cards] = UPGRADES[v](daily, cards);
+      if (!store.set(KEY, JSON.stringify(daily)) || !store.set(CARDS_KEY, JSON.stringify(cards))) return;
+    }
+    store.set(VERSION_KEY, VERSION);
+  })();
+
+  const HOLD_MS = 350;        // hold a daily item this long to move it
+  const SWIPE = 0.4;          // how far across the screen a swipe has to go
+  const DAY_STARTS = 4;       // the list resets at 4am, so bedtime items still count after midnight
 
   // ---- dates ----
   const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -91,24 +226,21 @@
     return m;
   }
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  const dayOf = t => { const d = new Date(t); d.setHours(d.getHours() - DAY_STARTS); return iso(d); };
+  const parseDay = d => { const [y, m, n] = d.split('-').map(Number); return new Date(y, m - 1, n); };
   let today, week;   // today's iso date, and this week's 7 iso dates
   function setToday() {
-    today = iso(new Date());
-    const mon = mondayOf(new Date());
-    week = LETTERS.map((_, i) => iso(addDays(mon, i)));
+    today = dayOf(new Date());
+    const mon = mondayOf(parseDay(today));
+    week = [0, 1, 2, 3, 4, 5, 6].map(i => iso(addDays(mon, i)));
   }
   setToday();
 
-  // ---- state ----  done: { 'YYYY-MM-DD': [taskId, ...] }, only this week is kept
-  let state = load();
-  function load() {
-    let s;
-    try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-    if (!s || !Array.isArray(s.tasks) || !s.done) s = { tasks: [], done: {} };
-    return s;
-  }
-  function prune() { for (const d of Object.keys(state.done)) if (!week.includes(d)) delete state.done[d]; }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  // ---- daily list ----
+  // tasks: [{ id, name, created: 'YYYY-MM-DD' }], done: { 'YYYY-MM-DD': [taskId, ...] } (every day is kept),
+  // added: { 'YYYY-MM-DD': how many cards were captured }
+  let state = loadDaily();
+  function save() { store.set(KEY, JSON.stringify(state)); }
   const uid = () => Math.random().toString(36).slice(2, 10);
   const isDone = (date, id) => (state.done[date] || []).includes(id);
   function setDone(date, id, on) {
@@ -118,86 +250,111 @@
     if (!on && i >= 0) list.splice(i, 1);
     if (list.length) state.done[date] = list; else delete state.done[date];
   }
-  prune(); save();
 
-  // ---- render ----
-  const head = document.getElementById('head');
-  const rows = document.getElementById('rows');
-  function render() {
-    head.innerHTML = '<div></div>' + week.map((d, i) =>
-      `<div>${LETTERS[i]}</div>`).join('');
-    rows.innerHTML = '';
-    for (const task of state.tasks) {
-      const row = document.createElement('div');
-      row.className = 'row grid-row';
-      row.dataset.id = task.id;
-      row.innerHTML = `<div class="name"><span class="label"></span><button class="del" aria-label="Delete task">×</button></div>` +
-        week.map(d => {
-          const cls = ['cell'];
-          if (d > today) cls.push('future');
-          else if (isDone(d, task.id)) cls.push('done');
-          return `<div class="${cls.join(' ')}" data-date="${d}"></div>`;
-        }).join('');
-      row.querySelector('.label').textContent = task.name;
-      rows.appendChild(row);
-    }
+  // ---- the list ----
+  const main = document.getElementById('main'), dailyBox = document.getElementById('daily'), planBox = document.getElementById('plan-list');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const buzz = ms => { if (navigator.vibrate) navigator.vibrate(ms); };
+  let showFinished = false;
+
+  function item(kind, id, text, note, editable) {
+    const row = el('div', 'item');
+    row.dataset.kind = kind; row.dataset.id = id; row.tabIndex = 0;
+    row.append(el('span', 'label', text));
+    if (note) row.append(el('small', '', note));
+    if (editable) { const x = el('button', 'del', '×'); x.setAttribute('aria-label', 'Delete'); row.append(x); }
+    return row;
   }
+  function render() {
+    $('cards').replaceChildren(...doing().map(c => item('card', c.id, c.text, dueText(c))));
+    dailyBox.replaceChildren(...state.tasks.filter(t => !isDone(today, t.id)).map(t => item('daily', t.id, t.name)));
+    renderBelow();
+    if (tab === 'week') renderWeek();
+    if (tab === 'plan') renderPlan();
+  }
+  function renderPlan() {
+    planBox.replaceChildren(...state.tasks.map(t => item('daily', t.id, t.name, '', true)));
+  }
+  // Everything that can change without disturbing a swipe in progress
+  function renderBelow() {
+    const cardsDone = cards.filter(c => c.status === 'done' && dayOf(c.finished) === today);
+    const dailyDone = state.tasks.filter(t => isDone(today, t.id));
+    const n = cardsDone.length + dailyDone.length;
+    $('done-btn').textContent = showFinished ? 'Hide done' : `${n} done today`;
+    $('done-btn').classList.toggle('hidden', !n);
+    $('finished').replaceChildren(...(showFinished ? [...cardsDone.map(c => item('card', c.id, c.text)),
+      ...dailyDone.map(t => item('daily', t.id, t.name))] : []));
+    $('finished').querySelectorAll('.item').forEach(r => r.classList.add('crossed'));
+    $('cards-tab').classList.toggle('waiting', pile().length > 0);
+    $('cards-tab').setAttribute('aria-label', pile().length ? `Cards, ${pile().length} to sort` : 'Cards');
+  }
+  $('done-btn').onclick = () => { showFinished = !showFinished; renderBelow(); };
 
-
-  // ---- toggle cells ----
-  rows.addEventListener('click', e => {
-    const cell = e.target.closest('.cell');
-    if (!cell || cell.classList.contains('future')) return;
-    const row = cell.closest('.row');
-    const id = row.dataset.id, date = cell.dataset.date;
-    const on = !isDone(date, id);
-    setDone(date, id, on);
-    save();
-    cell.classList.toggle('done', on);
-    if (on && navigator.vibrate) navigator.vibrate(8);
-  });
+  // ---- cross off / bring back ----
+  function finish(row) {
+    const { kind, id } = row.dataset;
+    if (row.classList.contains('gone')) return;
+    if (kind === 'card') { move(cards.find(c => c.id === id), 'done'); storeCards(); }
+    else { setDone(today, id, true); save(); }
+    row.classList.add('gone', 'crossed');
+    row.style.setProperty('--swipe', 1);
+    renderBelow();
+    toast('Done', () => bringBack(kind, id));
+    if (reduceMotion.matches) { row.remove(); return; }
+    setTimeout(() => {                       // a beat to see it crossed off, then it closes up
+      row.style.height = row.offsetHeight + 'px'; void row.offsetWidth;
+      row.classList.add('leaving');
+      row.style.height = row.style.paddingTop = row.style.paddingBottom = '0';
+      setTimeout(() => row.remove(), 190);
+    }, 220);
+  }
+  function bringBack(kind, id) {
+    if (kind === 'card') {
+      const c = cards.find(x => x.id === id);
+      if (doing().length < LIMIT) move(c, 'do');
+      else { move(c, 'pile'); toast('You already have three, so it needs sorting again.'); }
+      storeCards();
+    } else { setDone(today, id, false); save(); }
+    render();
+  }
 
   // ---- add ----
   const input = document.getElementById('new-task');
-  input.addEventListener('keydown', e => {
-    if (e.key !== 'Enter') return;
+  function addDaily() {
     const name = input.value.trim();
-    if (!name) return;
-    state.tasks.push({ id: uid(), name });
-    save();
     input.value = '';
-    render();
-  });
+    if (!name) return;
+    state.tasks.push({ id: uid(), name, created: today });
+    save(); render();
+    planBox.scrollTop = planBox.scrollHeight;
+  }
+  input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) addDaily(); });
 
-  // ---- rename / delete ----
+  // ---- rename / delete a daily item ----
   function startEdit(row) {
     const label = row.querySelector('.label');
     if (label.isContentEditable) return;
     row.classList.add('editing');
     label.contentEditable = 'true';
     label.focus();
-    const r = document.createRange(); r.selectNodeContents(label);
+    const r = document.createRange(); r.selectNodeContents(label); r.collapse(false);
     const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
   }
   function deleteTask(id) {
-    state.tasks = state.tasks.filter(t => t.id !== id);
-    for (const d of Object.keys(state.done)) {
-      state.done[d] = state.done[d].filter(x => x !== id);
-      if (!state.done[d].length) delete state.done[d];
-    }
-    save();
-    render();
+    const at = state.tasks.findIndex(t => t.id === id), [task] = state.tasks.splice(at, 1);
+    save(); render();
+    toast('Deleted', () => { state.tasks.splice(at, 0, task); save(); render(); });
   }
-  rows.addEventListener('keydown', e => {
+  planBox.addEventListener('keydown', e => {
     const label = e.target.closest('.label');
     if (!label) return;
     if (e.key === 'Enter') { e.preventDefault(); label.blur(); }
     if (e.key === 'Escape') { label.dataset.cancel = '1'; label.blur(); }
   });
-  rows.addEventListener('focusout', e => {
+  planBox.addEventListener('focusout', e => {
     const label = e.target.closest('.label');
     if (!label) return;
-    const row = label.closest('.row');
+    const row = label.closest('.item');
     const task = state.tasks.find(t => t.id === row.dataset.id);
     if (!task) return;
     const name = label.textContent.trim();
@@ -209,110 +366,404 @@
     delete label.dataset.cancel;
     label.contentEditable = 'false';
     label.textContent = task.name;
-    label.scrollLeft = 0;
     row.classList.remove('editing');
   });
 
-  // ---- tap name = rename, hold name = drag to reorder ----
+  // ---- touch ----  home: swipe right = cross off, tap a card = open. Daily screen: tap = rename, hold = move
   let press = null;
-  rows.addEventListener('pointerdown', e => {
-    if (e.target.closest('.del')) {   // act before the label's blur re-renders
+  function tapItem(row) {
+    const { kind, id } = row.dataset;
+    if (row.closest('#finished')) bringBack(kind, id);
+    else if (kind === 'card') openCard(id);
+    else if (planBox.contains(row)) startEdit(row);
+  }
+  function startPress(e) {
+    tapped = null;
+    if (e.target.closest('.del')) {   // act before the label's blur
       e.preventDefault();
-      deleteTask(e.target.closest('.row').dataset.id);
+      deleteTask(e.target.closest('.item').dataset.id);
       return;
     }
-    const name = e.target.closest('.name');
-    if (!name || e.target.isContentEditable) return;
-    e.preventDefault();
-    const row = name.closest('.row');
-    try { name.setPointerCapture(e.pointerId); } catch (err) {}
-    press = { row, x: e.clientX, y: e.clientY, lifted: false,
-      timer: setTimeout(() => {
-        press.lifted = true;
-        row.classList.add('lifted');
-        if (navigator.vibrate) navigator.vibrate(15);
-      }, HOLD_MS) };
+    const row = e.target.closest('.item');
+    if (!row || press || e.button || e.target.isContentEditable || row.classList.contains('gone')) return;
+    press = { row, id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, mode: '' };
+    if (planBox.contains(row)) press.timer = setTimeout(() => {
+      if (!press || press.mode) return;
+      press.mode = 'move';
+      press.scroller = setInterval(dragStep, 16);
+      input.blur();              // put the keyboard away
+      row.classList.add('lifted');
+      buzz(15);
+    }, HOLD_MS);
+  }
+  window.addEventListener('pointermove', e => {
+    if (!press || e.pointerId !== press.id) return;
+    const { row } = press, dx = e.clientX - press.x, dy = e.clientY - press.y;
+    press.at = e.clientY;
+    if (!press.mode && Math.hypot(dx, dy) > 8) {
+      clearTimeout(press.timer);
+      press.mode = dx > Math.abs(dy) && main.contains(row) && !row.closest('#finished') ? 'swipe' : 'none';
+      try { row.setPointerCapture(e.pointerId); } catch (err) {}
+    }
+    if (press.mode === 'swipe') {
+      const part = Math.min(1, Math.max(0, dx / (main.clientWidth * SWIPE)));
+      row.style.setProperty('--swipe', part);
+      if (part === 1 && !press.full) buzz(8);
+      press.full = part === 1;
+      row.classList.toggle('crossed', press.full);
+    }
   });
-  rows.addEventListener('pointermove', e => {
-    if (!press) return;
-    if (!press.lifted) {
-      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) { clearTimeout(press.timer); press.cancelled = true; }
-      return;
-    }
-    const row = press.row;
-    for (let guard = 0; guard < 200; guard++) {   // keep swapping until the row sits under the finger
-      const prev = row.previousElementSibling, next = row.nextElementSibling;
-      if (prev) {
-        const r = prev.getBoundingClientRect();
-        if (e.clientY < r.top + r.height / 2) { rows.insertBefore(row, prev); continue; }
-      }
-      if (next) {
-        const r = next.getBoundingClientRect();
-        if (e.clientY > r.top + r.height / 2) { rows.insertBefore(next, row); continue; }
-      }
+  function dragStep() {      // runs while an item is held: edge scrolling, then settle it under the finger
+    const { row, at } = press;
+    if (at == null) return;
+    const box = planBox.getBoundingClientRect();
+    if (at < box.top + 50) planBox.scrollTop -= 6; else if (at > box.bottom - 50) planBox.scrollTop += 6;
+    for (let guard = 0; guard < 200; guard++) {
+      const prev = row.previousElementSibling, next = row.nextElementSibling, me = row.getBoundingClientRect();
+      if (prev && at < prev.getBoundingClientRect().top + Math.min(me.height, prev.offsetHeight) / 2) { planBox.insertBefore(row, prev); continue; }
+      if (next && at > next.getBoundingClientRect().bottom - Math.min(me.height, next.offsetHeight) / 2) { planBox.insertBefore(next, row); continue; }
       break;
     }
-  });
+  }
+  // Once an item is lifted the page must not scroll under it
+  planBox.addEventListener('touchmove', e => { if (press && press.mode === 'move') e.preventDefault(); else input.blur(); }, { passive: false });
   function endPress(e) {
-    if (!press) return;
-    clearTimeout(press.timer);
-    const p = press; press = null;
-    if (p.lifted) {
-      p.row.classList.remove('lifted');
-      const order = [...rows.children].map(r => r.dataset.id);
+    if (!press || e.pointerId !== press.id) return;
+    clearTimeout(press.timer); clearInterval(press.scroller);
+    const p = press, { row } = p; press = null;
+    if (p.mode === 'move') {
+      row.classList.remove('lifted');
+      const order = [...planBox.children].map(r => r.dataset.id);
       state.tasks.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
       save();
-    } else if (!p.cancelled && e.type === 'pointerup') {
+    } else if (p.mode === 'swipe') {
+      const dx = e.clientX - p.x, flick = dx > 60 && dx / (e.timeStamp - p.t) > 0.6;
+      if (e.type === 'pointerup' && (p.full || flick)) finish(row);
+      else { row.style.removeProperty('--swipe'); row.classList.remove('crossed'); }
+    } else if (!p.mode && e.type === 'pointerup') {
       if (document.activeElement && document.activeElement.isContentEditable) document.activeElement.blur();
-      startEdit(p.row);
+      tapped = row;
     }
   }
-  rows.addEventListener('pointerup', endPress);
-  rows.addEventListener('pointercancel', endPress);
-  rows.addEventListener('contextmenu', e => { if (e.target.closest('.name')) e.preventDefault(); });
+  let tapped = null;
+  window.addEventListener('pointerup', endPress);
+  window.addEventListener('pointercancel', endPress);
+  // Open on click, not pointerup, so the same tap can't also land on the screen that opens
+  for (const box of [main, planBox]) {
+    box.addEventListener('pointerdown', startPress);
+    box.addEventListener('click', () => { const row = tapped; tapped = null; if (row && row.isConnected) tapItem(row); });
+    box.addEventListener('contextmenu', e => { if (e.target.closest('.item')) e.preventDefault(); });
+    box.addEventListener('keydown', e => {      // keyboard: Space crosses off, Enter opens, Alt+arrows move
+      const row = e.target;
+      if (!row.classList.contains('item')) return;
+      if (e.key === 'Enter') { e.preventDefault(); tapItem(row); }
+      if (e.key === ' ' && box === main) { e.preventDefault(); row.closest('#finished') ? tapItem(row) : finish(row); }
+      const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+      if (step && e.altKey && box === planBox) {
+        e.preventDefault();
+        const i = state.tasks.findIndex(t => t.id === row.dataset.id), j = i + step;
+        if (j < 0 || j >= state.tasks.length) return;
+        [state.tasks[i], state.tasks[j]] = [state.tasks[j], state.tasks[i]];
+        save(); render(); planBox.children[j].focus();
+      }
+    });
+  }
 
   // ---- roll over to a new day / week while open ----
   function tick() {
-    if (iso(new Date()) === today) return;
+    if (dayOf(new Date()) === today || press) return;
     if (document.activeElement && document.activeElement.isContentEditable) return;
-    setToday(); prune(); save(); render();
+    setToday(); showFinished = false; render();
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tick(); });
   setInterval(tick, 60000);
 
-  // ---- pink dot: drag left/right = line thickness, up/down = font size ----
-  const LOOK_KEY = 'goodweek-look';
-  let look = { lw: 1, fs: 15 };
-  try { Object.assign(look, JSON.parse(localStorage.getItem(LOOK_KEY)) || {}); } catch (e) {}
-  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  function applyLook() {
-    document.documentElement.style.setProperty('--lw', look.lw + 'px');
-    document.documentElement.style.setProperty('--fs', look.fs + 'px');
-  }
-  applyLook();
-  const dot = document.getElementById('dot');
-  let tune = null;
-  dot.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    try { dot.setPointerCapture(e.pointerId); } catch (err) {}
-    tune = { x: e.clientX, y: e.clientY, lw: look.lw, fs: look.fs };
-  });
-  dot.addEventListener('pointermove', e => {
-    if (!tune) return;
-    const dx = e.clientX - tune.x, dy = e.clientY - tune.y;
-    look.lw = Math.round(clamp(tune.lw - dx / 25, 0, 12) * 4) / 4;   // right = thinner, left = thicker
-    look.fs = Math.round(clamp(tune.fs - dy / 8, 8, 40));            // up = bigger, down = smaller
-    applyLook();
-  });
-  const endTune = () => {
-    if (!tune) return;
-    tune = null;
-    try { localStorage.setItem(LOOK_KEY, JSON.stringify(look)); } catch (e) {}
-  };
-  dot.addEventListener('pointerup', endTune);
-  dot.addEventListener('pointercancel', endTune);
+  // ==================== CARDS ====================
+  // card: { id, text, status, created, updated, due, review, finished }
+  // status: pile (not sorted yet) -> do | defer, and do -> done. Deleting removes the card.
+  const DRAFT_KEY = 'goodweek-draft';
+  const LIMIT = 3;            // most cards in Do
+  const REVIEW_DAYS = 30;     // a deferred card comes back to be sorted after this
+  const DUE_NOTICE = 7;       // ...or this many days before it's due
+  const now = () => new Date().toISOString();
 
-  render();
+  let cards = loadCards();
+  function storeCards() {
+    if (!store.set(CARDS_KEY, JSON.stringify(cards))) toast("This browser wouldn't save that. Back up your cards now.");
+  }
+  function saveCards() { storeCards(); render(); }
+  window.addEventListener('storage', e => {       // changed in another tab
+    if (e.key === CARDS_KEY) { cards = loadCards(); render(); }
+  });
+
+  const dayPlus = n => iso(addDays(parseDay(today), n));
+  const niceDay = d => parseDay(d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  const byAge = (a, b) => a.created < b.created ? -1 : 1;
+  const inPile = c => c.status === 'pile' || (c.status === 'defer' && c.review <= today);
+  const pile = () => cards.filter(inPile).sort(byAge);
+  const doing = () => cards.filter(c => c.status === 'do');
+  function dueText(c) {
+    if (!c.due) return '';
+    const n = Math.round((parseDay(c.due) - parseDay(today)) / 864e5);
+    return n < 0 ? `${-n} day${n === -1 ? '' : 's'} late` : n === 0 ? 'due today' : n === 1 ? 'due tomorrow' : `due ${niceDay(c.due)}`;
+  }
+  function reviewDay(c) {
+    const later = dayPlus(REVIEW_DAYS);
+    if (!c.due) return later;
+    const before = iso(addDays(parseDay(c.due), -DUE_NOTICE)), tomorrow = dayPlus(1);
+    return before < tomorrow ? tomorrow : before < later ? before : later;
+  }
+  function move(c, status) {
+    c.status = status;
+    c.review = status === 'defer' ? reviewDay(c) : '';
+    c.finished = status === 'done' ? now() : '';
+    c.updated = now();
+  }
+  let toastTimer;
+  function toast(msg, undo) {
+    const hide = () => $('toast').classList.add('hidden');
+    $('toast').replaceChildren(el('span', '', msg)); $('toast').classList.remove('hidden');
+    if (undo) { const b = el('button', '', 'Undo'); b.onclick = () => { hide(); undo(); }; $('toast').append(b); }
+    clearTimeout(toastTimer); toastTimer = setTimeout(hide, 5000);
+  }
+
+  // ---- the list is home; the menu opens the other screens, and a single card opens on top of either ----
+  let tab = 'main';
+  function show(id) {
+    for (const v of ['main', 'capture', 'plan', 'all', 'week', 'card']) $(v).classList.toggle('hidden', v !== id);
+    document.body.classList.toggle('one-card', id === 'card');
+    document.querySelectorAll('#menu button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  }
+  function go(next) {
+    if (tab === 'capture' && next !== 'capture') fileCard();      // leaving never loses what you typed
+    if (tab === 'plan' && next !== 'plan') addDaily();
+    if (next !== 'capture' && document.activeElement) document.activeElement.blur();
+    tab = next; sorting = false;
+    $('toast').classList.add('hidden');
+    show(next); render();
+    if (next === 'capture') openCapture();
+    if (next === 'plan') input.focus();
+    if (next === 'all') renderAll();
+  }
+  document.querySelectorAll('#menu button').forEach(b => b.onclick = () =>
+    go($(b.dataset.tab).classList.contains('hidden') ? b.dataset.tab : 'main'));    // pressing the open one again goes home
+  const close = () => go($('card').classList.contains('hidden') ? 'main' : tab);    // a card closes back to where it was opened
+  document.querySelectorAll('[data-close]').forEach(b => b.onclick = close);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !e.target.isContentEditable && $('main').classList.contains('hidden')) close();
+  });
+
+  // ---- week ----
+  function renderWeek() {
+    const days = el('div', 'days'); days.append(el('span'));
+    for (const l of 'MTWTFSS') days.append(el('span', '', l));
+    const rows = state.tasks.map(t => {
+      const row = el('div', 'wrow'), name = el('div', 'wname');
+      name.append(el('span', '', t.name)); row.append(name);
+      for (const d of week) row.append(el('div', isDone(d, t.id) ? 'did' : d > today ? 'ahead' : d === today || (t.created && d < t.created) ? '' : 'missed'));
+      return row;
+    });
+    const line = (label, n) => { const r = el('div'); r.append(el('span', '', label), el('span', '', n)); return r; };
+    $('grid').replaceChildren(days, ...rows);
+    // the tally still counts cards that were deleted later
+    const addedOn = d => Math.max((state.added || {})[d] || 0, cards.filter(c => dayOf(c.created) === d).length);
+    $('stats').replaceChildren(
+      line('Cards added', week.reduce((n, d) => n + addedOn(d), 0)),
+      line('Cards completed', cards.filter(c => c.status === 'done' && week.includes(dayOf(c.finished))).length));
+  }
+
+  // ---- capture ----
+  const sheet = $('capture-text');
+  function openCapture() {
+    sheet.value = store.get(DRAFT_KEY) || '';
+    sheet.focus();              // must happen inside the tap for the phone keyboard to open
+  }
+  function fileCard() {
+    const text = sheet.value.trim();
+    sheet.value = ''; store.set(DRAFT_KEY, '');
+    if (!text) return;
+    cards.push({ id: uid(), text, status: 'pile', created: now(), updated: now(), due: '', review: '', finished: '' });
+    state.added = state.added || {}; state.added[today] = (state.added[today] || 0) + 1; save();
+    saveCards();
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  }
+  sheet.addEventListener('input', () => store.set(DRAFT_KEY, sheet.value));
+  sheet.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); fileCard(); }
+  });
+
+  // ---- one card ----
+  let current = null, sorting = false, busyUntil = 0;
+  function openCard(id) { sorting = false; showCard(cards.find(c => c.id === id)); }
+  function sortNext() {
+    const next = pile()[0];
+    if (!next) return go('main');      // all sorted: back to the list
+    sorting = true; showCard(next);
+  }
+  function showCard(c) {
+    current = c; show('card');
+    $('card-text').classList.remove('hidden'); $('card-meta').classList.remove('hidden');
+    $('choices').classList.remove('hidden'); $('swap').classList.add('hidden');
+    $('card-text').value = c.text; $('card-text').scrollTop = 0;
+    $('card-due').value = c.due || '';
+    $('card-info').textContent = (c.status === 'defer' && sorting ? 'Deferred, ' : 'Captured ') + niceDay(dayOf(c.created));
+    $('card-count').textContent = sorting ? `${pile().length} to sort` : '';
+    $('do-btn').textContent = c.status === 'do' ? 'Done' : 'Do';
+    $('do-btn').dataset.to = c.status === 'do' ? 'done' : 'do';
+  }
+  $('card-text').addEventListener('input', () => {
+    const t = $('card-text').value.trim();
+    if (!t) return;             // keep the old text rather than save a blank card
+    current.text = t; current.updated = now(); saveCards();
+  });
+  $('card-due').addEventListener('change', () => {
+    current.due = $('card-due').value; current.updated = now();
+    if (current.status === 'defer' && !inPile(current)) current.review = reviewDay(current);
+    saveCards();
+  });
+  function afterChoice() {
+    busyUntil = Date.now() + 300;   // a double tap shouldn't sort the next card too
+    if (sorting) sortNext(); else close();
+  }
+  $('choices').addEventListener('click', e => {
+    const to = e.target.dataset.to;
+    if (!to || Date.now() < busyUntil) return;
+    if (to === 'do' && doing().length >= LIMIT) return askSwap();
+    move(current, to); saveCards(); afterChoice();
+  });
+  $('delete-btn').onclick = () => {
+    if (Date.now() < busyUntil) return;
+    const card = current, at = cards.indexOf(card), wasSorting = sorting;
+    cards.splice(at, 1); saveCards(); afterChoice();
+    toast('Deleted', () => {
+      cards.splice(at, 0, card); saveCards();
+      if (wasSorting) { sorting = true; showCard(card); } else if (tab === 'all') renderAll();
+    });
+  };
+  function askSwap() {
+    busyUntil = Date.now() + 300;
+    const box = $('swap'); box.textContent = '';
+    box.append(el('p', '', `You already have ${LIMIT}. Which one gets deferred?`));
+    for (const d of doing()) {
+      const b = el('button', 'line', d.text);
+      b.onclick = () => { if (Date.now() < busyUntil) return; move(d, 'defer'); move(current, 'do'); saveCards(); afterChoice(); };
+      box.append(b);
+    }
+    const no = el('button', 'line', 'Keep these three'); no.style.fontWeight = 700;
+    no.onclick = () => showCard(current);
+    box.append(no);
+    $('card-text').classList.add('hidden'); $('card-meta').classList.add('hidden');
+    $('choices').classList.add('hidden'); box.classList.remove('hidden');
+  }
+  $('sort-btn').onclick = sortNext;
+
+  // ---- all cards ----
+  function renderAll() {
+    $('sort-btn').textContent = `Sort ${pile().length}`;
+    $('sort-btn').classList.toggle('hidden', !pile().length);
+    const list = $('list'); list.textContent = '';
+    const byDue = (a, b) => (a.due || '9') < (b.due || '9') ? -1 : (a.due || '9') > (b.due || '9') ? 1 : byAge(a, b);
+    for (const [name, items] of [['Do', doing()], ['Defer', cards.filter(c => c.status === 'defer' && !inPile(c)).sort(byDue)]]) {
+      list.append(el('h2', '', name));
+      for (const c of items) {
+        const b = el('button', 'line', c.text);
+        if (c.due) b.append(el('small', '', dueText(c)));
+        b.onclick = () => openCard(c.id);
+        list.append(b);
+      }
+    }
+  }
+
+  // ---- backup: one CSV with the cards and the daily tasks ----
+  const COLS = ['type', 'id', 'text', 'status', 'created', 'updated', 'due', 'review', 'finished', 'done_days'];
+  function toCSV() {
+    const q = v => /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    const recs = [
+      ...cards.map(c => ({ type: 'card', ...c })),
+      ...state.tasks.map(t => ({ type: 'daily', id: t.id, text: t.name, created: t.created, done_days: Object.keys(state.done).sort().filter(d => isDone(d, t.id)).join(' ') })),
+    ];
+    return '\ufeff' + [COLS, ...recs.map(r => COLS.map(k => r[k] || ''))].map(r => r.map(v => q(String(v))).join(',')).join('\r\n') + '\r\n';
+  }
+  function parseCSV(text) {
+    const out = []; let row = [], v = '', quoted = false;
+    text = text.replace(/^\ufeff/, '');
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch !== '"') v += ch;
+        else if (text[i + 1] === '"') { v += '"'; i++; }
+        else quoted = false;
+      } else if (ch === '"') quoted = true;
+      else if (ch === ',') { row.push(v); v = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(v); v = ''; out.push(row); row = [];
+      } else v += ch;
+    }
+    if (v || row.length) { row.push(v); out.push(row); }
+    return out.filter(r => r.some(x => x.trim()));
+  }
+  $('export-btn').onclick = async () => {
+    const name = `good-week-${today}.csv`;
+    const file = new File([toCSV()], name, { type: 'text/csv' });
+    try {
+      if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file] });     // phone: share sheet -> Save to Files, Mail, AirDrop...
+      } else {
+        const a = el('a'); a.href = URL.createObjectURL(file); a.download = name;
+        document.body.append(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') toast("The backup didn't work. Try again.");
+      return;
+    }
+  };
+  $('import-btn').onclick = () => $('import-file').click();
+  $('import-file').addEventListener('change', async e => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    let msg;
+    try { msg = restore(await f.text()); } catch (err) { msg = "That file couldn't be read. Nothing was changed."; }
+    renderAll();
+    toast(msg);
+  });
+  // Merges: adds what's missing, and for a card that exists in both places the newer edit wins.
+  function restore(text) {
+    const [header, ...lines] = parseCSV(text);
+    const cols = (header || []).map(h => h.trim().toLowerCase());
+    const textCol = ['text', 'name', 'title', 'card name', 'task'].find(n => cols.includes(n));
+    if (!textCol) return "That file has no column called text, name or title. Nothing was changed.";
+    const day = v => /^\d{4}-\d\d-\d\d$/.test(v) ? v : '';
+    const stamp = v => v && !isNaN(new Date(v)) ? new Date(v).toISOString() : '';
+    let added = 0, updated = 0, daily = 0;
+    for (const line of lines) {
+      const r = {}; cols.forEach((c, i) => r[c] = (line[i] || '').trim());
+      const t = r[textCol]; if (!t) continue;
+      if (r.type === 'daily') {
+        let task = state.tasks.find(x => x.id === r.id);
+        if (!task) { task = { id: r.id || uid(), name: t }; if (day(r.created || '')) task.created = r.created; state.tasks.push(task); daily++; }
+        for (const d of (r.done_days || '').split(' ')) if (day(d)) setDone(d, task.id, true);
+        continue;
+      }
+      const status = currentStatus(r.status);
+      if (status === 'deleted') continue;
+      const old = r.id ? cards.find(c => c.id === r.id) : cards.find(c => c.text === t);
+      if (old && !(r.id && stamp(r.updated) > old.updated)) continue;
+      const c = { id: r.id || uid(), text: t, status,
+        created: stamp(r.created) || now(), updated: stamp(r.updated) || now(),
+        due: day(r.due || ''), review: day(r.review || ''), finished: stamp(r.finished) };
+      if (c.status === 'done' && !c.finished) c.finished = c.updated;
+      if (old) { Object.assign(old, c); updated++; } else { cards.push(c); added++; }
+    }
+    doing().slice(LIMIT).forEach(c => { c.status = 'pile'; });
+    save(); saveCards();
+    const bits = [added && `${added} card${added === 1 ? '' : 's'} added`, updated && `${updated} updated`,
+      daily && `${daily} daily task${daily === 1 ? '' : 's'} added`].filter(Boolean);
+    return bits.length ? bits.join(', ') + '.' : 'Everything in that file was already here.';
+  }
+
+  go('main');
 })();
 </script>
 </body>
